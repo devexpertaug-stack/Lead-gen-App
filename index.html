@@ -79,12 +79,23 @@
           <div class="panel">
             <div class="panel-head">
               <h3>Leads</h3>
-              <input id="search" class="input input-sm" type="search" placeholder="Search…" />
+              <div class="lead-tools">
+                <input id="search" class="input input-sm" type="search" placeholder="Search…" />
+                <button id="btn-select" class="btn btn-ghost btn-sm">Select</button>
+              </div>
             </div>
             <div class="filters">
               <div class="chips" id="status-chips"></div>
               <label class="toggle"><input type="checkbox" id="filter-nowebsite" /><span>No website only</span></label>
             </div>
+            <div id="select-bar" class="select-bar" hidden>
+              <label class="toggle"><input type="checkbox" id="select-all" /><span>Select all</span></label>
+              <span id="select-count" class="muted small">0 selected</span>
+              <span style="flex:1"></span>
+              <button id="select-delete" class="btn btn-danger btn-sm">Delete</button>
+              <button id="select-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+            </div>
+            <p class="muted small" style="margin:-4px 0 12px;">Tip: right-click (or press &amp; hold) a lead for quick actions.</p>
             <div id="lead-list" class="lead-list"></div>
             <div id="empty-leads" class="empty" hidden>
               <p>No leads yet.</p>
@@ -317,6 +328,7 @@ create policy "own_delete" on public.leads for delete using (auth.uid() = user_i
     </div>
   </div>
 
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
   <script src="js/config.js"></script>

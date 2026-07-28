@@ -2,9 +2,7 @@
    Lazy-loads the supabase-js SDK from CDN only when sync is used, so the app
    stays fully functional offline / local-first. Auth via email+password.
    Sync strategy: last-write-wins by lead.updatedAt (per-id merge).
-
-   NOTE: deletions are NOT propagated in this version (no tombstones) — a lead
-   deleted on one device may reappear from the cloud on the next sync. */
+   Deletions propagate as tombstones (leads with deleted:true). */
 (function (global) {
   const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js';
 
@@ -88,7 +86,7 @@
     const cloud = new Map();
     (rows || []).forEach((r) => cloud.set(r.id, { u: Number(r.updated_at) || 0, lead: r.payload }));
 
-    const local = await DB.all();
+    const local = await DB.allRaw(); // include tombstones so deletions propagate
     const localMap = new Map(local.map((l) => [l.id, l]));
 
     const toLocal = [];

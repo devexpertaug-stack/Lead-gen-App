@@ -14,6 +14,9 @@
     candidates: [],
     searching: false,
     scan: { running: false, stop: false },
+    selectMode: false,
+    selected: new Set(),
+    ctxAt: 0,
   };
 
   const STATUS_CLASS = {
@@ -140,15 +143,68 @@
       if (l.dealValue) badges.push(`<span class="badge badge-money">${money(l.dealValue)} won</span>`);
       else if (l.offerAmount) badges.push(`<span class="badge badge-ch">${money(l.offerAmount)} offered</span>`);
       if (l.lastChannel) badges.push(`<span class="badge badge-ch">Last: ${esc(l.lastChannel)}</span>`);
+      const sel = state.selected.has(l.id);
+      const cls = 'lead-card' + (state.selectMode ? ' selectable' : '') + (sel ? ' selected' : '');
+      const check = state.selectMode ? `<input type="checkbox" class="lead-check" ${sel ? 'checked' : ''} />` : '';
       return `
-        <div class="lead-card" data-id="${l.id}">
-          <div class="lead-top">
-            <div><div class="lead-name">${esc(l.business)}</div><div class="lead-meta">${esc(meta) || '&nbsp;'}</div></div>
-            <span class="status-pill ${STATUS_CLASS[l.status]}">${esc(l.status)}</span>
+        <div class="${cls}" data-id="${l.id}">
+          ${check}
+          <div class="lead-body">
+            <div class="lead-top">
+              <div><div class="lead-name">${esc(l.business)}</div><div class="lead-meta">${esc(meta) || '&nbsp;'}</div></div>
+              <span class="status-pill ${STATUS_CLASS[l.status]}">${esc(l.status)}</span>
+            </div>
+            ${badges.length ? `<div class="lead-badges">${badges.join('')}</div>` : ''}
           </div>
-          ${badges.length ? `<div class="lead-badges">${badges.join('')}</div>` : ''}
         </div>`;
     }).join('');
+    if (state.selectMode) updateSelectBar();
+  }
+
+  /* ---------- Selection ---------- */
+  function updateSelectBar() {
+    const cnt = $('#select-count'); if (cnt) cnt.textContent = state.selected.size + ' selected';
+    const filtered = filteredLeads();
+    const allSel = filtered.length > 0 && filtered.every((l) => state.selected.has(l.id));
+    const sa = $('#select-all'); if (sa) sa.checked = allSel;
+    const del = $('#select-delete'); if (del) del.disabled = state.selected.size === 0;
+  }
+  function enterSelect() { state.selectMode = true; $('#select-bar').hidden = false; $('#btn-select').textContent = 'Done'; renderLeads(); }
+  function exitSelect() { state.selectMode = false; state.selected.clear(); $('#select-bar').hidden = true; $('#btn-select').textContent = 'Select'; renderLeads(); }
+  function toggleSelect(id) { if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id); renderLeads(); }
+  async function deleteSelected() {
+    if (state.selected.size === 0) return;
+    if (!confirm('Delete ' + state.selected.size + ' selected lead(s)?')) return;
+    const n = await DB.softDeleteMany([...state.selected]);
+    exitSelect(); await reload(); toast('Deleted ' + n + ' lead(s)');
+  }
+
+  /* ---------- Context menu (right-click / long-press) ---------- */
+  function hideCtxMenu() { $('#ctx-menu').hidden = true; document.removeEventListener('click', outsideClose, true); }
+  function outsideClose(e) { if (!e.target.closest('#ctx-menu')) hideCtxMenu(); }
+  function showCtxMenu(x, y, lead) {
+    state.ctxAt = Date.now();
+    const items = [
+      { label: 'Open', act: () => openDetail(lead) },
+      { label: 'Edit', act: () => openForm(lead) },
+      { label: 'Copy WhatsApp message', act: async () => {
+          const msg = TPL.fill(TPL.loadTemplates().whatsapp, lead, TPL.loadSettings());
+          const ok = await LAUNCH.copyToClipboard(msg); toast(ok ? 'WhatsApp message copied' : 'Copy failed');
+        } },
+      { label: 'Mark as Won', act: async () => { lead.status = 'Won'; await DB.put(lead); await reload(); toast('Marked as Won'); } },
+      { label: 'Delete', danger: true, act: async () => {
+          if (confirm('Delete "' + (lead.business || 'this lead') + '"?')) { await DB.softDelete(lead.id); await reload(); toast('Lead deleted'); }
+        } },
+    ];
+    const menu = $('#ctx-menu');
+    menu.innerHTML = items.map((it, i) => `<button class="ctx-item ${it.danger ? 'danger' : ''}" data-i="${i}">${esc(it.label)}</button>`).join('');
+    menu.hidden = false;
+    menu.style.left = '0px'; menu.style.top = '0px';
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) + 'px';
+    $$('#ctx-menu .ctx-item').forEach((btn) => btn.addEventListener('click', (ev) => { ev.stopPropagation(); hideCtxMenu(); items[+btn.dataset.i].act(); }));
+    setTimeout(() => document.addEventListener('click', outsideClose, true), 0);
   }
 
   function refresh() { renderDashboard(); renderChips(); renderLeads(); }
@@ -222,7 +278,7 @@
       else if (act === 'li' && hasLi) { const ok = await LAUNCH.copyToClipboard(liMsg); LAUNCH.openUrl(lead.linkedin_url); await markChannel('LinkedIn'); toast(ok ? 'Message copied — paste into LinkedIn' : 'Opened profile'); }
       else if (act === 'copy-wa') { const ok = await LAUNCH.copyToClipboard(waMsg); toast(ok ? 'WhatsApp message copied' : 'Copy failed'); }
       else if (act === 'edit') openForm(lead);
-      else if (act === 'delete') { if (confirm('Delete "' + (lead.business || 'this lead') + '"?')) { await DB.remove(lead.id); closeModal(); await reload(); toast('Lead deleted'); } }
+      else if (act === 'delete') { if (confirm('Delete "' + (lead.business || 'this lead') + '"?')) { await DB.softDelete(lead.id); closeModal(); await reload(); toast('Lead deleted'); } }
     }));
   }
 
@@ -526,9 +582,42 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
     $('#modal-close').addEventListener('click', closeModal);
     $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
-    $('#lead-list').addEventListener('click', (e) => {
+    // Lead card interactions (click / select / right-click / long-press)
+    const leadList = $('#lead-list');
+    leadList.addEventListener('click', (e) => {
+      if (Date.now() - (state.ctxAt || 0) < 600) return; // ignore ghost click after long-press
       const card = e.target.closest('.lead-card'); if (!card) return;
-      const lead = state.leads.find((l) => l.id === card.dataset.id); if (lead) openDetail(lead);
+      const id = card.dataset.id;
+      if (state.selectMode) { toggleSelect(id); return; }
+      const lead = state.leads.find((l) => l.id === id); if (lead) openDetail(lead);
+    });
+    leadList.addEventListener('contextmenu', (e) => {
+      const card = e.target.closest('.lead-card'); if (!card) return;
+      e.preventDefault();
+      const lead = state.leads.find((l) => l.id === card.dataset.id); if (lead) showCtxMenu(e.clientX, e.clientY, lead);
+    });
+    let lpTimer = null;
+    leadList.addEventListener('touchstart', (e) => {
+      const card = e.target.closest('.lead-card'); if (!card) return;
+      const t = e.touches[0];
+      lpTimer = setTimeout(() => {
+        lpTimer = null;
+        const lead = state.leads.find((l) => l.id === card.dataset.id);
+        if (lead) showCtxMenu(t.clientX, t.clientY, lead);
+      }, 500);
+    }, { passive: true });
+    ['touchend', 'touchmove', 'touchcancel'].forEach((ev) =>
+      leadList.addEventListener(ev, () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } }, { passive: true }));
+
+    // Multi-select
+    $('#btn-select').addEventListener('click', () => { if (state.selectMode) exitSelect(); else enterSelect(); });
+    $('#select-cancel').addEventListener('click', exitSelect);
+    $('#select-delete').addEventListener('click', deleteSelected);
+    $('#select-all').addEventListener('change', (e) => {
+      const filtered = filteredLeads();
+      if (e.target.checked) filtered.forEach((l) => state.selected.add(l.id));
+      else filtered.forEach((l) => state.selected.delete(l.id));
+      renderLeads();
     });
 
     $('#search').addEventListener('input', (e) => { state.search = e.target.value; renderLeads(); });
