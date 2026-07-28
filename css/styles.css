@@ -165,6 +165,20 @@ textarea { resize: vertical; }
 .st-Won { background: #e3f7ec; color: #12813f; }
 .st-Lost { background: #fdecec; color: #b42318; }
 
+/* ---------- Selection + context menu ---------- */
+.lead-tools { display: flex; gap: 8px; align-items: center; }
+.lead-body { flex: 1; min-width: 0; }
+.lead-card.selectable { display: flex; gap: 12px; align-items: flex-start; }
+.lead-check { width: 20px; height: 20px; margin-top: 2px; flex: 0 0 auto; pointer-events: none; accent-color: var(--primary); }
+.lead-card.selected { border-color: var(--primary); background: var(--primary-soft); }
+.select-bar { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.select-bar[hidden] { display: none; }
+.ctx-menu { position: fixed; z-index: 120; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 34px rgba(31,42,68,.18); padding: 6px; min-width: 184px; }
+.ctx-menu[hidden] { display: none; }
+.ctx-item { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.ctx-item:hover { background: var(--surface-2); }
+.ctx-item.danger { color: var(--danger); }
+
 /* ---------- Progress / scan ---------- */
 .progress { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin: 14px 0 10px; border: 1px solid var(--border); }
 .progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--purple)); transition: width .25s; }

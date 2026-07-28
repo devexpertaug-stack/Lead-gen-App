@@ -55,6 +55,7 @@
       dealValue: Number(lead.dealValue) || 0,
       rating: lead.rating != null && lead.rating !== '' ? Number(lead.rating) : null,
       reviews: lead.reviews != null && lead.reviews !== '' ? Number(lead.reviews) : null,
+      deleted: !!lead.deleted,
       createdAt: lead.createdAt || now,
       updatedAt: now,
     };
@@ -63,7 +64,8 @@
   const DB = {
     STORE, VALID_STATUS,
 
-    async all() {
+    // Every record including tombstones (deleted:true) — used by sync/backup.
+    async allRaw() {
       const store = await tx('readonly');
       return new Promise((resolve, reject) => {
         const out = [];
@@ -75,6 +77,12 @@
         };
         req.onerror = () => reject(req.error);
       });
+    },
+
+    // Active leads only (tombstones hidden) — used by the app UI.
+    async all() {
+      const rows = await this.allRaw();
+      return rows.filter((l) => !l.deleted);
     },
 
     async get(id) {
@@ -125,6 +133,22 @@
       });
     },
 
+    // Soft-delete: mark as a tombstone so the deletion syncs to other devices.
+    async softDelete(id) {
+      const lead = await this.get(id);
+      if (!lead) return false;
+      lead.deleted = true;
+      await this.put(lead); // put() sets updatedAt=now, keeping deleted=true
+      return true;
+    },
+
+    async softDeleteMany(ids) {
+      let n = 0;
+      for (const id of ids) { if (await this.softDelete(id)) n++; }
+      return n;
+    },
+
+    // Hard delete (local only, not synced).
     async remove(id) {
       const store = await tx('readwrite');
       return new Promise((resolve, reject) => {
