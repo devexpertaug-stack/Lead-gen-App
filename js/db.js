@@ -51,6 +51,10 @@
       notes: (lead.notes || '').trim(),
       status: VALID_STATUS.includes(lead.status) ? lead.status : 'New',
       lastChannel: lead.lastChannel || '',
+      offerAmount: Number(lead.offerAmount) || 0,
+      dealValue: Number(lead.dealValue) || 0,
+      rating: lead.rating != null && lead.rating !== '' ? Number(lead.rating) : null,
+      reviews: lead.reviews != null && lead.reviews !== '' ? Number(lead.reviews) : null,
       createdAt: lead.createdAt || now,
       updatedAt: now,
     };
@@ -124,12 +128,24 @@
     },
 
     stats(leads) {
-      const s = { total: leads.length, noWebsite: 0 };
+      const s = {
+        total: leads.length, noWebsite: 0,
+        pipelineValue: 0, revenue: 0, openDeals: 0, avgDeal: 0, winRate: 0,
+      };
       VALID_STATUS.forEach((st) => (s[st] = 0));
+      const openStatuses = ['Contacted', 'Replied', 'Demo Sent'];
       leads.forEach((l) => {
         s[l.status] = (s[l.status] || 0) + 1;
         if (!l.website) s.noWebsite++;
+        if (openStatuses.includes(l.status)) {
+          s.pipelineValue += l.offerAmount || 0;
+          s.openDeals++;
+        }
+        if (l.status === 'Won') s.revenue += l.dealValue || 0;
       });
+      s.avgDeal = s.Won ? Math.round(s.revenue / s.Won) : 0;
+      const decided = s.Won + s.Lost;
+      s.winRate = decided ? Math.round((s.Won / decided) * 100) : 0;
       return s;
     },
   };

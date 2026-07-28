@@ -65,8 +65,8 @@
       website: place.websiteURI || '',
       linkedin_url: '',
       notes: place.formattedAddress || '',
-      _rating: place.rating || null,
-      _reviews: place.userRatingCount || null,
+      rating: place.rating != null ? place.rating : null,
+      reviews: place.userRatingCount != null ? place.userRatingCount : null,
     };
   }
 
