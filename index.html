@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>LeadFlow — Outreach CRM</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◆</span>
+      <span>LeadFlow</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-add" class="btn btn-primary btn-sm" title="Add lead">+ Lead</button>
+    </div>
+  </header>
+
+  <nav class="tabbar">
+    <button class="tab active" data-view="leads">Leads</button>
+    <button class="tab" data-view="templates">Messages</button>
+    <button class="tab" data-view="import">Import</button>
+    <button class="tab" data-view="settings">Settings</button>
+    <button class="tab" data-view="help">Help</button>
+  </nav>
+
+  <main id="app">
+    <!-- LEADS VIEW -->
+    <section id="view-leads" class="view active">
+      <div class="stats" id="stats"></div>
+
+      <div class="filters">
+        <input id="search" class="input" type="search" placeholder="Search business, city, niche…" />
+        <div class="chips" id="status-chips"></div>
+        <label class="toggle">
+          <input type="checkbox" id="filter-nowebsite" />
+          <span>No website only</span>
+        </label>
+      </div>
+
+      <div id="lead-list" class="lead-list"></div>
+      <div id="empty-leads" class="empty" hidden>
+        <p>No leads yet.</p>
+        <p class="muted">Add one manually, or go to <b>Import</b> to paste a CSV.</p>
+      </div>
+    </section>
+
+    <!-- TEMPLATES VIEW -->
+    <section id="view-templates" class="view">
+      <h2>Message templates</h2>
+      <p class="muted">Use variables and they'll auto-fill per lead: <code>{business}</code> <code>{name}</code> <code>{niche}</code> <code>{city}</code> <code>{demo_link}</code> <code>{my_name}</code></p>
+
+      <label class="field">
+        <span>WhatsApp message</span>
+        <textarea id="tpl-whatsapp" rows="6"></textarea>
+      </label>
+
+      <label class="field">
+        <span>Email subject</span>
+        <input id="tpl-email-subject" class="input" type="text" />
+      </label>
+      <label class="field">
+        <span>Email body</span>
+        <textarea id="tpl-email-body" rows="8"></textarea>
+      </label>
+
+      <label class="field">
+        <span>LinkedIn message</span>
+        <textarea id="tpl-linkedin" rows="6"></textarea>
+      </label>
+
+      <div class="row">
+        <button id="tpl-save" class="btn btn-primary">Save templates</button>
+        <button id="tpl-reset" class="btn btn-ghost">Reset to defaults</button>
+      </div>
+      <p class="muted small">Tip: honest + specific beats generic. Lead with the free demo, not a pitch.</p>
+    </section>
+
+    <!-- IMPORT VIEW -->
+    <section id="view-import" class="view">
+      <h2>Import leads (CSV)</h2>
+      <p class="muted">Columns (header row required). Extra columns are ignored. Only <code>business</code> is mandatory.</p>
+      <pre class="code-block">business,niche,city,country,phone,email,website,linkedin_url,notes</pre>
+
+      <label class="field">
+        <span>Upload a .csv file</span>
+        <input id="csv-file" class="input" type="file" accept=".csv,text/csv" />
+      </label>
+
+      <p class="muted center">— or —</p>
+
+      <label class="field">
+        <span>Paste CSV text</span>
+        <textarea id="csv-text" rows="8" placeholder="business,niche,city,...&#10;Bella Salon,Hair Salon,Lisbon,PT,351912345678,,,,"></textarea>
+      </label>
+
+      <div class="row">
+        <button id="csv-import" class="btn btn-primary">Import</button>
+        <button id="csv-sample" class="btn btn-ghost">Load sample data</button>
+      </div>
+      <div id="import-result" class="notice" hidden></div>
+
+      <p class="muted small">Phone must be in <b>international format, digits only</b> (e.g. <code>351912345678</code>) for the WhatsApp button to work.</p>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section id="view-settings" class="view">
+      <h2>Settings</h2>
+      <label class="field">
+        <span>Your name (fills <code>{my_name}</code>)</span>
+        <input id="set-myname" class="input" type="text" placeholder="e.g. Aarav" />
+      </label>
+      <label class="field">
+        <span>Demo link base (fills <code>{demo_link}</code>)</span>
+        <input id="set-demolink" class="input" type="text" placeholder="e.g. https://demos.yoursite.com/" />
+      </label>
+      <label class="field">
+        <span>Default country code (prepended to short local numbers)</span>
+        <input id="set-cc" class="input" type="text" placeholder="e.g. 351" />
+      </label>
+
+      <div class="row"><button id="set-save" class="btn btn-primary">Save settings</button></div>
+
+      <hr />
+      <h3>Backup &amp; restore</h3>
+      <p class="muted">Your data lives only on this device. Back up regularly.</p>
+      <div class="row">
+        <button id="export-json" class="btn btn-ghost">Export backup (.json)</button>
+        <label class="btn btn-ghost file-label">Import backup
+          <input id="import-json" type="file" accept="application/json,.json" hidden />
+        </label>
+      </div>
+      <div class="row">
+        <button id="wipe" class="btn btn-danger">Delete all data</button>
+      </div>
+    </section>
+
+    <!-- HELP VIEW -->
+    <section id="view-help" class="view">
+      <h2>How to use LeadFlow</h2>
+      <ol class="help">
+        <li><b>Collect leads.</b> Use the official Google Places API or manual research to get local businesses. Export to CSV, then <b>Import</b>. Businesses with an empty <code>website</code> field are your best targets — filter with “No website only”.</li>
+        <li><b>Set up.</b> In <b>Settings</b>, add your name, demo link base, and default country code. In <b>Messages</b>, tune your templates.</li>
+        <li><b>Reach out.</b> Open a lead → tap <b>WhatsApp</b>, <b>Email</b>, or <b>LinkedIn</b>. The message is pre-filled/copied. <b>You review and hit send yourself.</b></li>
+        <li><b>Track.</b> Update each lead's status as the conversation moves: New → Contacted → Replied → Demo Sent → Won/Lost.</li>
+      </ol>
+
+      <h3>Stay legal (important)</h3>
+      <ul class="help">
+        <li><b>GDPR applies to you</b> even from India when contacting EU businesses. Keep records, honor opt-outs, and delete data on request.</li>
+        <li><b>Email:</b> include your real identity, a genuine reason for contact, and an easy way to opt out. Some countries (e.g. Germany, Austria) are strict — check before bulk-sending.</li>
+        <li><b>WhatsApp:</b> unsolicited marketing is against WhatsApp policy and risky under EU law. Send manually, low volume, and stop if asked. Never automate bulk sends.</li>
+        <li><b>LinkedIn:</b> automation violates their terms. This tool only opens the profile and copies your message — you send it by hand. Keep to ~15–25/day.</li>
+        <li><b>Be honest.</b> Don't pose as a customer. Lead with the free demo — it converts better and keeps your reputation clean.</li>
+      </ul>
+      <p class="muted small">This is general information, not legal advice. Verify rules for each country you target.</p>
+    </section>
+  </main>
+
+  <!-- LEAD DETAIL / EDIT MODAL -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">Lead</h3>
+        <button id="modal-close" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/db.js"></script>
+  <script src="js/csv.js"></script>
+  <script src="js/templates.js"></script>
+  <script src="js/launchers.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
