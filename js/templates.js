@@ -34,13 +34,18 @@
   }
 
   function loadSettings() {
+    const cfg = (typeof window !== 'undefined' && window.LF_CONFIG) || {};
     const defs = {
       myName: '', demoLink: '', countryCode: '', apiKey: '', currency: '€', minRating: 4,
-      supabaseUrl: '', supabaseKey: '', autoSync: false,
+      supabaseUrl: '', supabaseKey: '', autoSync: true,
     };
-    try {
-      return Object.assign(defs, JSON.parse(localStorage.getItem(SET_KEY)) || {});
-    } catch (e) { return Object.assign({}, defs); }
+    let s;
+    try { s = Object.assign(defs, JSON.parse(localStorage.getItem(SET_KEY)) || {}); }
+    catch (e) { s = Object.assign({}, defs); }
+    // Centralized Supabase config always wins when the user hasn't overridden it.
+    if (!s.supabaseUrl && cfg.SUPABASE_URL) s.supabaseUrl = cfg.SUPABASE_URL;
+    if (!s.supabaseKey && cfg.SUPABASE_ANON_KEY) s.supabaseKey = cfg.SUPABASE_ANON_KEY;
+    return s;
   }
 
   // Merge partial updates so saving one section never wipes another.
