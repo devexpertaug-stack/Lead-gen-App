@@ -38,6 +38,7 @@
     const now = Date.now();
     return {
       id: lead.id || uid(),
+      placeId: (lead.placeId || '').trim(),
       business: (lead.business || '').trim(),
       niche: (lead.niche || '').trim(),
       city: (lead.city || '').trim(),

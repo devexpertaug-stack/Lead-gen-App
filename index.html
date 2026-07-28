@@ -23,6 +23,7 @@
 
   <nav class="tabbar">
     <button class="tab active" data-view="leads">Leads</button>
+    <button class="tab" data-view="find">🔍 Find</button>
     <button class="tab" data-view="templates">Messages</button>
     <button class="tab" data-view="import">Import</button>
     <button class="tab" data-view="settings">Settings</button>
@@ -46,8 +47,39 @@
       <div id="lead-list" class="lead-list"></div>
       <div id="empty-leads" class="empty" hidden>
         <p>No leads yet.</p>
-        <p class="muted">Add one manually, or go to <b>Import</b> to paste a CSV.</p>
+        <p class="muted">Go to <b>🔍 Find</b> to pull businesses from Google, <b>Import</b> a CSV, or add one manually.</p>
       </div>
+    </section>
+
+    <!-- FIND VIEW -->
+    <section id="view-find" class="view">
+      <h2>Find leads</h2>
+      <p class="muted">Pull local businesses from Google Places. Empty-website results are your best targets. <b>Google does not provide emails</b> — name, phone, website &amp; address come through; email stays blank.</p>
+
+      <div id="find-nokey" class="notice err" hidden>
+        No Google Maps API key set. Add one in <b>Settings</b> first. See <b>Help</b> for the 2-minute setup.
+      </div>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Niche / keyword *</span>
+          <input id="find-keyword" class="input" type="text" placeholder="e.g. hair salon, dentist, plumber" />
+        </label>
+        <label class="field">
+          <span>Location</span>
+          <input id="find-location" class="input" type="text" placeholder="e.g. Lisbon, Portugal" />
+        </label>
+      </div>
+      <div class="row">
+        <button id="find-search" class="btn btn-primary">Search</button>
+        <span id="find-status" class="muted small" style="align-self:center;"></span>
+      </div>
+
+      <div id="find-actions" class="row" hidden>
+        <button id="find-selectall" class="btn btn-ghost btn-sm">Select all</button>
+        <button id="find-add" class="btn btn-primary btn-sm">Add selected to dashboard</button>
+      </div>
+      <div id="find-results" class="lead-list"></div>
     </section>
 
     <!-- TEMPLATES VIEW -->
@@ -123,6 +155,11 @@
         <span>Default country code (prepended to short local numbers)</span>
         <input id="set-cc" class="input" type="text" placeholder="e.g. 351" />
       </label>
+      <label class="field">
+        <span>Google Maps API key (for the Find tab)</span>
+        <input id="set-apikey" class="input" type="password" placeholder="AIza…" autocomplete="off" />
+        <span class="muted small" style="margin-top:6px;">Stored only on this device. Restrict it by HTTP referrer in Google Cloud. See <b>Help</b> for setup.</span>
+      </label>
 
       <div class="row"><button id="set-save" class="btn btn-primary">Save settings</button></div>
 
@@ -144,11 +181,21 @@
     <section id="view-help" class="view">
       <h2>How to use LeadFlow</h2>
       <ol class="help">
-        <li><b>Collect leads.</b> Use the official Google Places API or manual research to get local businesses. Export to CSV, then <b>Import</b>. Businesses with an empty <code>website</code> field are your best targets — filter with “No website only”.</li>
-        <li><b>Set up.</b> In <b>Settings</b>, add your name, demo link base, and default country code. In <b>Messages</b>, tune your templates.</li>
+        <li><b>Find leads.</b> On the <b>Find</b> tab, type a niche (e.g. “dentist”) and a city, then <b>Search</b>. Businesses come straight from Google Places. Tick the ones you want and <b>Add to dashboard</b>. Or <b>Import</b> a CSV / add manually.</li>
+        <li><b>Set up.</b> In <b>Settings</b>, add your name, demo link base, default country code, and Google Maps API key. In <b>Messages</b>, tune your templates.</li>
         <li><b>Reach out.</b> Open a lead → tap <b>WhatsApp</b>, <b>Email</b>, or <b>LinkedIn</b>. The message is pre-filled/copied. <b>You review and hit send yourself.</b></li>
         <li><b>Track.</b> Update each lead's status as the conversation moves: New → Contacted → Replied → Demo Sent → Won/Lost.</li>
       </ol>
+
+      <h3>Set up the Google Maps API key (2 minutes)</h3>
+      <ol class="help">
+        <li>Go to <b>console.cloud.google.com</b> → create a project.</li>
+        <li>In <b>APIs &amp; Services → Library</b>, enable <b>Places API (New)</b> and <b>Maps JavaScript API</b>.</li>
+        <li>In <b>Credentials</b>, create an <b>API key</b>. Under key restrictions, set <b>HTTP referrers</b> to your app URL (e.g. <code>https://devexpertaug-stack.github.io/*</code>) so nobody else can use your key.</li>
+        <li>Set up a billing account (Google gives a monthly free usage tier; light personal use typically stays free — check current pricing).</li>
+        <li>Paste the key into <b>Settings → Google Maps API key</b>. Done.</li>
+      </ol>
+      <p class="muted small"><b>Note:</b> Google Places never returns email addresses. The Find tab fills name, phone, website and address; add emails yourself from the business's site. This uses Google's official API — it does not scrape Google Maps (scraping violates Google's terms and gets blocked).</p>
 
       <h3>Stay legal (important)</h3>
       <ul class="help">
@@ -179,6 +226,7 @@
   <script src="js/csv.js"></script>
   <script src="js/templates.js"></script>
   <script src="js/launchers.js"></script>
+  <script src="js/finder.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

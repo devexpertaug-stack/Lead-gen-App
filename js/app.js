@@ -11,6 +11,8 @@
     filterNoWebsite: false,
     search: '',
     editingId: null,
+    candidates: [],
+    searching: false,
   };
 
   const STATUS_CLASS = {
@@ -309,6 +311,93 @@
     $('#set-myname').value = s.myName;
     $('#set-demolink').value = s.demoLink;
     $('#set-cc').value = s.countryCode;
+    $('#set-apikey').value = s.apiKey || '';
+  }
+
+  /* ---------- Find view (Google Places) ---------- */
+  function refreshFindView() {
+    const hasKey = !!TPL.loadSettings().apiKey;
+    $('#find-nokey').hidden = hasKey;
+  }
+
+  function candidateExists(cand) {
+    return state.leads.some((l) =>
+      (cand.placeId && l.placeId === cand.placeId) ||
+      (l.business && l.business.toLowerCase() === cand.business.toLowerCase() &&
+        (l.city || '').toLowerCase() === (cand.city || '').toLowerCase())
+    );
+  }
+
+  function renderCandidates() {
+    const container = $('#find-results');
+    const actions = $('#find-actions');
+    if (state.candidates.length === 0) {
+      container.innerHTML = '';
+      actions.hidden = true;
+      return;
+    }
+    actions.hidden = false;
+    container.innerHTML = state.candidates.map((c, i) => {
+      const dup = candidateExists(c);
+      const meta = [c.notes, c._rating ? '★ ' + c._rating : ''].filter(Boolean).join(' · ');
+      const badges = [];
+      if (!c.website) badges.push('<span class="badge badge-nowebsite">No website</span>');
+      if (c.phone) badges.push('<span class="badge badge-ch">📞 ' + esc(c.phone) + '</span>');
+      if (dup) badges.push('<span class="badge badge-ch">Already added</span>');
+      return `
+        <label class="lead-card" style="cursor:pointer;display:flex;gap:12px;align-items:flex-start;">
+          <input type="checkbox" class="cand-cb" data-i="${i}" ${dup ? 'disabled' : 'checked'} style="width:20px;height:20px;margin-top:3px;flex:0 0 auto;" />
+          <div style="flex:1;min-width:0;">
+            <div class="lead-name">${esc(c.business)}</div>
+            <div class="lead-meta">${esc(meta) || '&nbsp;'}</div>
+            <div class="lead-badges">${badges.join('')}</div>
+          </div>
+        </label>`;
+    }).join('');
+  }
+
+  async function doSearch() {
+    if (state.searching) return;
+    const settings = TPL.loadSettings();
+    if (!settings.apiKey) { refreshFindView(); toast('Add your Google Maps API key in Settings first'); return; }
+    const keyword = $('#find-keyword').value.trim();
+    const location = $('#find-location').value.trim();
+    if (!keyword) { toast('Enter a niche/keyword'); return; }
+
+    state.searching = true;
+    const statusEl = $('#find-status');
+    statusEl.textContent = 'Searching Google Places…';
+    $('#find-search').disabled = true;
+    try {
+      const results = await FINDER.search({ keyword, location, apiKey: settings.apiKey, max: 20 });
+      state.candidates = results;
+      renderCandidates();
+      const noSite = results.filter((r) => !r.website).length;
+      statusEl.textContent = results.length
+        ? `Found ${results.length} · ${noSite} without a website`
+        : 'No results — try a broader keyword or different city.';
+    } catch (err) {
+      console.error(err);
+      state.candidates = [];
+      renderCandidates();
+      statusEl.textContent = '';
+      toast('Search failed: ' + (err && err.message ? err.message : 'check API key & enabled APIs'));
+    } finally {
+      state.searching = false;
+      $('#find-search').disabled = false;
+    }
+  }
+
+  async function addSelectedCandidates() {
+    const checked = $$('.cand-cb:checked').map((cb) => state.candidates[parseInt(cb.dataset.i, 10)]);
+    const toAdd = checked.filter((c) => c && !candidateExists(c));
+    if (toAdd.length === 0) { toast('Nothing new selected'); return; }
+    const n = await DB.bulkPut(toAdd);
+    await reload();
+    toast(`Added ${n} lead${n === 1 ? '' : 's'} to your dashboard`);
+    // Re-render candidates so added ones show as "Already added".
+    renderCandidates();
+    switchView('leads');
   }
 
   /* ---------- Import ---------- */
@@ -348,7 +437,19 @@ GreenThumb Landscaping,Landscaping,Dublin,IE,353830000006,hello@greenthumb.ie,,,
       switchView(b.dataset.view);
       if (b.dataset.view === 'templates') loadTemplatesUI();
       if (b.dataset.view === 'settings') loadSettingsUI();
+      if (b.dataset.view === 'find') refreshFindView();
     }));
+
+    // Find (Google Places)
+    $('#find-search').addEventListener('click', doSearch);
+    $('#find-keyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+    $('#find-location').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+    $('#find-add').addEventListener('click', addSelectedCandidates);
+    $('#find-selectall').addEventListener('click', () => {
+      const boxes = $$('.cand-cb:not([disabled])');
+      const allOn = boxes.every((b) => b.checked);
+      boxes.forEach((b) => (b.checked = !allOn));
+    });
 
     // Add lead
     $('#btn-add').addEventListener('click', () => openForm());
@@ -397,7 +498,9 @@ GreenThumb Landscaping,Landscaping,Dublin,IE,353830000006,hello@greenthumb.ie,,,
         myName: $('#set-myname').value.trim(),
         demoLink: $('#set-demolink').value.trim(),
         countryCode: $('#set-cc').value.trim(),
+        apiKey: $('#set-apikey').value.trim(),
       });
+      refreshFindView();
       toast('Settings saved');
     });
 
