@@ -31,12 +31,10 @@
   }
 
   function loadSettings() {
+    const defs = { myName: '', demoLink: '', countryCode: '', apiKey: '' };
     try {
-      return Object.assign(
-        { myName: '', demoLink: '', countryCode: '' },
-        JSON.parse(localStorage.getItem(SET_KEY)) || {}
-      );
-    } catch (e) { return { myName: '', demoLink: '', countryCode: '' }; }
+      return Object.assign(defs, JSON.parse(localStorage.getItem(SET_KEY)) || {});
+    } catch (e) { return Object.assign({}, defs); }
   }
 
   function saveSettings(s) {
