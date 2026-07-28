@@ -4,14 +4,17 @@
   const SET_KEY = 'leadflow_settings';
 
   // Honest, specific, value-first defaults. Lead with the free demo — never pose as a customer.
+  // Honest, question-led HOOKS — not a direct pitch. They open a conversation
+  // and invite the "no, we don't have a site" reply, without pretending to be
+  // a customer. Follow up with the free demo once they respond.
   const DEFAULTS = {
     whatsapp:
-      "Hi {business} 👋 I'm {my_name}, a web developer. I was looking up {niche} in {city} and noticed you don't have a website yet — so I built you a quick free demo to show what it could look like: {demo_link}\n\nNo cost, no obligation. If you like it, I can have the full site live within 48 hours. Happy to tweak the demo to match your style — want me to?",
-    emailSubject: "A free website demo I made for {business}",
+      "Hi {business} 👋 I'm {my_name} — I build websites + online booking for {niche} in {city}. I went looking for your site to check your services and couldn't find one. Do you not have a website yet, or did I just miss it?",
+    emailSubject: "Quick question about {business}'s website",
     emailBody:
-      "Hi {business} team,\n\nI'm {my_name}, a freelance web developer. While searching for {niche} in {city}, I noticed you don't have a website (or it's hard to find online) — so I went ahead and built a quick demo to show what one could look like for you:\n\n{demo_link}\n\nIt's free and there's no obligation. If it's useful, I can deliver the full, polished site within 48 hours and tailor it to your brand.\n\nIf you'd rather I didn't follow up, just reply \"no thanks\" and I won't contact you again.\n\nBest,\n{my_name}",
+      "Hi {business} team,\n\nI'm {my_name}, a web developer working with {niche} in {city}. I tried to look up your services online and couldn't find a website — do you have one, or is that still on the to-do list?\n\nI ask because I help businesses like yours get online (and take bookings/enquiries directly). If it'd be useful, I'm happy to put together a free demo of what a site could look like for you — no cost, no obligation.\n\nIf you'd prefer I don't follow up, just reply \"no thanks\" and I won't contact you again.\n\nBest,\n{my_name}",
     linkedin:
-      "Hi {name}, I'm {my_name}, a web developer. I came across {business} and noticed there's no website yet. I actually put together a quick free demo for you: {demo_link}. If it's helpful I can have the full site live in 48 hours — no obligation either way. Would you like me to tailor it?",
+      "Hi {name}, I'm {my_name} — I design websites for {niche} in {city}. I came across {business} and couldn't find a website for it. Is getting online something you've been meaning to sort out? Happy to share a free demo if it'd help — no obligation.",
   };
 
   function loadTemplates() {
@@ -31,7 +34,7 @@
   }
 
   function loadSettings() {
-    const defs = { myName: '', demoLink: '', countryCode: '', apiKey: '' };
+    const defs = { myName: '', demoLink: '', countryCode: '', apiKey: '', currency: '€', minRating: 4 };
     try {
       return Object.assign(defs, JSON.parse(localStorage.getItem(SET_KEY)) || {});
     } catch (e) { return Object.assign({}, defs); }

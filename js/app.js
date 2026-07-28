@@ -4,64 +4,114 @@
 
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const state = {
     leads: [],
     filterStatus: 'All',
     filterNoWebsite: false,
     search: '',
-    editingId: null,
     candidates: [],
     searching: false,
+    scan: { running: false, stop: false },
   };
 
   const STATUS_CLASS = {
     'New': 'st-New', 'Contacted': 'st-Contacted', 'Replied': 'st-Replied',
     'Demo Sent': 'st-DemoSent', 'Won': 'st-Won', 'Lost': 'st-Lost',
   };
+  const STATUS_COLOR = {
+    'New': '#94a3b8', 'Contacted': '#3b82f6', 'Replied': '#a855f7',
+    'Demo Sent': '#f59e0b', 'Won': '#22c55e', 'Lost': '#ef4444',
+  };
+  const PAGE_TITLES = {
+    dashboard: 'Dashboard', find: 'Find leads', scan: 'Auto-scan',
+    templates: 'Messages', import: 'Import', settings: 'Settings', help: 'Help',
+  };
 
-  /* ---------- Toast ---------- */
+  /* ---------- Helpers ---------- */
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function money(n) {
+    const sym = TPL.loadSettings().currency || '€';
+    return sym + (Number(n) || 0).toLocaleString();
+  }
+
   let toastTimer = null;
   function toast(msg) {
     const t = $('#toast');
-    t.textContent = msg;
-    t.hidden = false;
+    t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.hidden = true), 2600);
+    toastTimer = setTimeout(() => (t.hidden = true), 2800);
   }
 
   /* ---------- Navigation ---------- */
+  function closeDrawer() { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); }
   function switchView(name) {
-    $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
+    $('#page-title').textContent = PAGE_TITLES[name] || 'LeadFlow';
+    closeDrawer();
     window.scrollTo(0, 0);
+    if (name === 'templates') loadTemplatesUI();
+    if (name === 'settings') loadSettingsUI();
+    if (name === 'find') refreshFindView();
+    if (name === 'scan') { refreshScanView(); updateEstimate(); }
   }
 
-  /* ---------- Rendering: stats ---------- */
-  function renderStats() {
+  /* ---------- Dashboard: KPIs + charts ---------- */
+  function renderDashboard() {
     const s = DB.stats(state.leads);
-    const cards = [
-      { l: 'Total', n: s.total },
-      { l: 'No site', n: s.noWebsite },
-      { l: 'Contacted', n: s.Contacted },
-      { l: 'Replied', n: s.Replied },
-      { l: 'Demo sent', n: s['Demo Sent'] },
-      { l: 'Won', n: s.Won },
+
+    const kpis = [
+      { l: 'Total leads', n: s.total, ic: '▨', cls: 'ic-blue' },
+      { l: 'No website', n: s.noWebsite, ic: '🌐', cls: 'ic-amber' },
+      { l: 'Pipeline value', n: money(s.pipelineValue), ic: '📈', cls: 'ic-cyan' },
+      { l: 'Revenue won', n: money(s.revenue), ic: '💰', cls: 'ic-green' },
+      { l: 'Win rate', n: s.winRate + '%', ic: '🎯', cls: 'ic-purple' },
     ];
-    $('#stats').innerHTML = cards
-      .map((c) => `<div class="stat"><div class="n">${c.n}</div><div class="l">${c.l}</div></div>`)
-      .join('');
+    $('#kpis').innerHTML = kpis.map((k) => `
+      <div class="kpi">
+        <div class="kpi-top"><div class="kpi-ic ${k.cls}">${k.ic}</div></div>
+        <div class="kpi-n">${k.n}</div>
+        <div class="kpi-l">${k.l}</div>
+      </div>`).join('');
+
+    // Donut of status distribution
+    const donut = $('#donut');
+    const statuses = DB.VALID_STATUS;
+    let acc = 0; const segs = [];
+    statuses.forEach((st) => {
+      const c = s[st] || 0;
+      if (!c) return;
+      const start = (acc / s.total) * 360; acc += c;
+      const end = (acc / s.total) * 360;
+      segs.push(`${STATUS_COLOR[st]} ${start}deg ${end}deg`);
+    });
+    donut.style.background = s.total ? `conic-gradient(${segs.join(',')})` : 'var(--surface-2)';
+    donut.setAttribute('data-total', s.total);
+    $('#donut-legend').innerHTML = s.total
+      ? statuses.filter((st) => s[st]).map((st) =>
+          `<div class="legend-item"><span class="legend-dot" style="background:${STATUS_COLOR[st]}"></span>${st}<span class="muted">${s[st]}</span></div>`).join('')
+      : '<span class="muted">No leads yet — run an Auto-scan.</span>';
+
+    $('#money-rows').innerHTML = [
+      { l: 'Pipeline value (open offers)', v: money(s.pipelineValue) },
+      { l: 'Revenue won', v: money(s.revenue) },
+      { l: 'Average deal size', v: money(s.avgDeal) },
+      { l: 'Open deals', v: s.openDeals },
+      { l: 'Won / Lost', v: s.Won + ' / ' + s.Lost },
+    ].map((r) => `<div class="money-row"><span class="mr-l">${r.l}</span><span class="mr-v">${r.v}</span></div>`).join('');
   }
 
-  /* ---------- Rendering: status filter chips ---------- */
   function renderChips() {
     const options = ['All'].concat(DB.VALID_STATUS);
     $('#status-chips').innerHTML = options
-      .map((st) => `<button class="chip ${state.filterStatus === st ? 'active' : ''}" data-status="${st}">${st}</button>`)
-      .join('');
+      .map((st) => `<button class="chip ${state.filterStatus === st ? 'active' : ''}" data-status="${st}">${st}</button>`).join('');
   }
 
-  /* ---------- Filtering ---------- */
   function filteredLeads() {
     const q = state.search.trim().toLowerCase();
     return state.leads.filter((l) => {
@@ -75,37 +125,25 @@
     });
   }
 
-  /* ---------- Rendering: lead list ---------- */
-  function esc(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   function renderLeads() {
     const list = filteredLeads();
     const container = $('#lead-list');
     $('#empty-leads').hidden = state.leads.length !== 0;
-
     if (state.leads.length === 0) { container.innerHTML = ''; return; }
-
-    if (list.length === 0) {
-      container.innerHTML = '<div class="empty"><p class="muted">No leads match these filters.</p></div>';
-      return;
-    }
+    if (list.length === 0) { container.innerHTML = '<div class="empty"><p class="muted">No leads match these filters.</p></div>'; return; }
 
     container.innerHTML = list.map((l) => {
-      const meta = [l.niche, l.city, l.country].filter(Boolean).join(' · ');
+      const meta = [l.niche, l.city].filter(Boolean).join(' · ');
       const badges = [];
       if (!l.website) badges.push('<span class="badge badge-nowebsite">No website</span>');
+      if (l.rating) badges.push(`<span class="badge badge-ch">★ ${esc(l.rating)}</span>`);
+      if (l.dealValue) badges.push(`<span class="badge badge-money">${money(l.dealValue)} won</span>`);
+      else if (l.offerAmount) badges.push(`<span class="badge badge-ch">${money(l.offerAmount)} offered</span>`);
       if (l.lastChannel) badges.push(`<span class="badge badge-ch">Last: ${esc(l.lastChannel)}</span>`);
       return `
         <div class="lead-card" data-id="${l.id}">
           <div class="lead-top">
-            <div>
-              <div class="lead-name">${esc(l.business)}</div>
-              <div class="lead-meta">${esc(meta) || '&nbsp;'}</div>
-            </div>
+            <div><div class="lead-name">${esc(l.business)}</div><div class="lead-meta">${esc(meta) || '&nbsp;'}</div></div>
             <span class="status-pill ${STATUS_CLASS[l.status]}">${esc(l.status)}</span>
           </div>
           ${badges.length ? `<div class="lead-badges">${badges.join('')}</div>` : ''}
@@ -113,41 +151,29 @@
     }).join('');
   }
 
-  function refresh() {
-    renderStats();
-    renderChips();
-    renderLeads();
-  }
+  function refresh() { renderDashboard(); renderChips(); renderLeads(); }
+  async function reload() { state.leads = await DB.all(); refresh(); }
 
-  async function reload() {
-    state.leads = await DB.all();
-    refresh();
-  }
-
-  /* ---------- Modal: lead detail ---------- */
-  function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; state.editingId = null; }
+  /* ---------- Lead detail modal ---------- */
+  function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
 
   function openDetail(lead) {
     const settings = TPL.loadSettings();
     const tpl = TPL.loadTemplates();
-
     const waMsg = TPL.fill(tpl.whatsapp, lead, settings);
     const emailSubject = TPL.fill(tpl.emailSubject, lead, settings);
     const emailBody = TPL.fill(tpl.emailBody, lead, settings);
     const liMsg = TPL.fill(tpl.linkedin, lead, settings);
 
     const phoneDigits = LAUNCH.normalizePhone(lead.phone, settings.countryCode);
-    const hasWa = !!phoneDigits;
-    const hasEmail = !!lead.email;
-    const hasLi = !!lead.linkedin_url;
-
-    const statusOptions = DB.VALID_STATUS
-      .map((st) => `<option value="${st}" ${st === lead.status ? 'selected' : ''}>${st}</option>`).join('');
+    const hasWa = !!phoneDigits, hasEmail = !!lead.email, hasLi = !!lead.linkedin_url;
+    const statusOptions = DB.VALID_STATUS.map((st) => `<option value="${st}" ${st === lead.status ? 'selected' : ''}>${st}</option>`).join('');
 
     $('#modal-title').textContent = lead.business || 'Lead';
     $('#modal-body').innerHTML = `
       <div class="lead-meta" style="margin-bottom:12px;">
         ${esc([lead.niche, lead.city, lead.country].filter(Boolean).join(' · ') || 'No details')}
+        ${lead.rating ? ' · ★ ' + esc(lead.rating) + (lead.reviews ? ' (' + esc(lead.reviews) + ')' : '') : ''}
         ${lead.website ? `· <a href="${esc(lead.website)}" target="_blank" rel="noopener" class="muted">website</a>` : '· <b class="badge badge-nowebsite">No website</b>'}
       </div>
 
@@ -157,202 +183,130 @@
         <button class="launch launch-li ${hasLi ? '' : 'disabled'}" data-act="li"><span class="ic">in</span>LinkedIn</button>
       </div>
 
-      <label class="field">
-        <span>Status</span>
-        <select id="detail-status">${statusOptions}</select>
-      </label>
+      <div class="grid-2">
+        <label class="field"><span>Status</span><select id="d-status">${statusOptions}</select></label>
+        <label class="field"><span>Amount offered</span><input id="d-offer" class="input" type="number" min="0" value="${lead.offerAmount || ''}" placeholder="0" /></label>
+      </div>
+      <div class="grid-2">
+        <label class="field"><span>Amount made (won)</span><input id="d-deal" class="input" type="number" min="0" value="${lead.dealValue || ''}" placeholder="0" /></label>
+        <div class="field"><span>&nbsp;</span><button class="btn btn-primary" id="d-savedeal" style="width:100%;">Save deal</button></div>
+      </div>
 
-      <div class="preview-label">WhatsApp preview</div>
-      <div class="preview" id="prev-wa">${esc(waMsg)}</div>
-
-      <div class="preview-label">Email preview</div>
-      <div class="preview"><b>${esc(emailSubject)}</b>\n\n${esc(emailBody)}</div>
-
-      <div class="preview-label">LinkedIn preview</div>
-      <div class="preview">${esc(liMsg)}</div>
-
-      ${lead.notes ? `<div class="preview-label">Notes</div><div class="preview">${esc(lead.notes)}</div>` : ''}
+      <div class="preview-label">WhatsApp preview</div><div class="preview">${esc(waMsg)}</div>
+      <div class="preview-label">Email preview</div><div class="preview"><b>${esc(emailSubject)}</b>\n\n${esc(emailBody)}</div>
+      <div class="preview-label">LinkedIn preview</div><div class="preview">${esc(liMsg)}</div>
+      ${lead.notes ? `<div class="preview-label">Address / notes</div><div class="preview">${esc(lead.notes)}</div>` : ''}
 
       <div class="row">
-        <button class="btn btn-ghost" data-act="edit">Edit</button>
-        <button class="btn btn-ghost" data-act="copy-wa">Copy WhatsApp msg</button>
+        <button class="btn btn-ghost" data-act="edit">Edit details</button>
+        <button class="btn btn-ghost" data-act="copy-wa">Copy WhatsApp</button>
         <button class="btn btn-danger" data-act="delete">Delete</button>
-      </div>
-    `;
-
+      </div>`;
     $('#modal').hidden = false;
 
-    // Status change persists immediately.
-    $('#detail-status').addEventListener('change', async (e) => {
-      lead.status = e.target.value;
-      await DB.put(lead);
-      await reload();
-      toast('Status → ' + lead.status);
+    async function persist(msg) { await DB.put(lead); await reload(); if (msg) toast(msg); }
+    async function markChannel(ch) { lead.lastChannel = ch; if (lead.status === 'New') { lead.status = 'Contacted'; $('#d-status').value = 'Contacted'; } await persist(); }
+
+    $('#d-savedeal').addEventListener('click', async () => {
+      lead.status = $('#d-status').value;
+      lead.offerAmount = Number($('#d-offer').value) || 0;
+      lead.dealValue = Number($('#d-deal').value) || 0;
+      await persist('Deal saved');
     });
 
-    async function markChannel(ch) {
-      lead.lastChannel = ch;
-      if (lead.status === 'New') lead.status = 'Contacted';
-      await DB.put(lead);
-      await reload();
-    }
-
-    $$('#modal-body [data-act]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const act = btn.dataset.act;
-        if (act === 'wa') {
-          if (!hasWa) return;
-          LAUNCH.openUrl(LAUNCH.whatsappUrl(phoneDigits, waMsg));
-          await markChannel('WhatsApp');
-        } else if (act === 'em') {
-          if (!hasEmail) return;
-          LAUNCH.openUrl(LAUNCH.mailtoUrl(lead.email, emailSubject, emailBody));
-          await markChannel('Email');
-        } else if (act === 'li') {
-          if (!hasLi) return;
-          const ok = await LAUNCH.copyToClipboard(liMsg);
-          LAUNCH.openUrl(lead.linkedin_url);
-          await markChannel('LinkedIn');
-          toast(ok ? 'Message copied — paste into LinkedIn' : 'Opened profile (copy failed)');
-        } else if (act === 'copy-wa') {
-          const ok = await LAUNCH.copyToClipboard(waMsg);
-          toast(ok ? 'WhatsApp message copied' : 'Copy failed');
-        } else if (act === 'edit') {
-          openForm(lead);
-        } else if (act === 'delete') {
-          if (confirm('Delete "' + (lead.business || 'this lead') + '"?')) {
-            await DB.remove(lead.id);
-            closeModal();
-            await reload();
-            toast('Lead deleted');
-          }
-        }
-      });
-    });
+    $$('#modal-body [data-act]').forEach((btn) => btn.addEventListener('click', async () => {
+      const act = btn.dataset.act;
+      if (act === 'wa' && hasWa) { LAUNCH.openUrl(LAUNCH.whatsappUrl(phoneDigits, waMsg)); await markChannel('WhatsApp'); }
+      else if (act === 'em' && hasEmail) { LAUNCH.openUrl(LAUNCH.mailtoUrl(lead.email, emailSubject, emailBody)); await markChannel('Email'); }
+      else if (act === 'li' && hasLi) { const ok = await LAUNCH.copyToClipboard(liMsg); LAUNCH.openUrl(lead.linkedin_url); await markChannel('LinkedIn'); toast(ok ? 'Message copied — paste into LinkedIn' : 'Opened profile'); }
+      else if (act === 'copy-wa') { const ok = await LAUNCH.copyToClipboard(waMsg); toast(ok ? 'WhatsApp message copied' : 'Copy failed'); }
+      else if (act === 'edit') openForm(lead);
+      else if (act === 'delete') { if (confirm('Delete "' + (lead.business || 'this lead') + '"?')) { await DB.remove(lead.id); closeModal(); await reload(); toast('Lead deleted'); } }
+    }));
   }
 
-  /* ---------- Modal: add/edit form ---------- */
-  function field(label, id, value, type, placeholder) {
-    return `<label class="field"><span>${label}</span>
-      <input class="input" id="${id}" type="${type || 'text'}" value="${esc(value)}" placeholder="${esc(placeholder || '')}" /></label>`;
+  /* ---------- Add / edit form ---------- */
+  function field(label, id, value, type, ph) {
+    return `<label class="field"><span>${label}</span><input class="input" id="${id}" type="${type || 'text'}" value="${esc(value)}" placeholder="${esc(ph || '')}" /></label>`;
   }
-
   function openForm(lead) {
     lead = lead || {};
-    state.editingId = lead.id || null;
     $('#modal-title').textContent = lead.id ? 'Edit lead' : 'Add lead';
-    const statusOptions = DB.VALID_STATUS
-      .map((st) => `<option value="${st}" ${st === (lead.status || 'New') ? 'selected' : ''}>${st}</option>`).join('');
-
+    const statusOptions = DB.VALID_STATUS.map((st) => `<option value="${st}" ${st === (lead.status || 'New') ? 'selected' : ''}>${st}</option>`).join('');
     $('#modal-body').innerHTML = `
       ${field('Business name *', 'f-business', lead.business, 'text', 'e.g. Bella Salon')}
-      <div class="grid-2">
-        ${field('Niche / category', 'f-niche', lead.niche, 'text', 'e.g. Hair Salon')}
-        ${field('City', 'f-city', lead.city, 'text', 'e.g. Lisbon')}
-      </div>
-      <div class="grid-2">
-        ${field('Country', 'f-country', lead.country, 'text', 'e.g. PT')}
-        ${field('Contact person', 'f-contact', lead.contactName, 'text', 'e.g. Maria')}
-      </div>
-      <div class="grid-2">
-        ${field('Phone (intl, digits)', 'f-phone', lead.phone, 'tel', '351912345678')}
-        ${field('Email', 'f-email', lead.email, 'email', 'hello@business.com')}
-      </div>
-      ${field('Website (leave blank if none)', 'f-website', lead.website, 'text', 'https://…')}
+      <div class="grid-2">${field('Niche / category', 'f-niche', lead.niche, 'text', 'e.g. Hair Salon')}${field('City', 'f-city', lead.city, 'text', 'e.g. Lisbon')}</div>
+      <div class="grid-2">${field('Country', 'f-country', lead.country, 'text', 'e.g. PT')}${field('Contact person', 'f-contact', lead.contactName, 'text', 'e.g. Maria')}</div>
+      <div class="grid-2">${field('Phone (intl, digits)', 'f-phone', lead.phone, 'tel', '351912345678')}${field('Email', 'f-email', lead.email, 'email', 'hello@business.com')}</div>
+      ${field('Website (blank if none)', 'f-website', lead.website, 'text', 'https://…')}
       ${field('LinkedIn URL', 'f-linkedin', lead.linkedin_url, 'text', 'https://linkedin.com/in/…')}
+      <div class="grid-2">${field('Amount offered', 'f-offer', lead.offerAmount || '', 'number', '0')}${field('Amount made (won)', 'f-deal', lead.dealValue || '', 'number', '0')}</div>
       <label class="field"><span>Status</span><select id="f-status">${statusOptions}</select></label>
       <label class="field"><span>Notes</span><textarea id="f-notes" rows="3">${esc(lead.notes || '')}</textarea></label>
-      <div class="row">
-        <button class="btn btn-primary" id="f-save">${lead.id ? 'Save changes' : 'Add lead'}</button>
-        <button class="btn btn-ghost" id="f-cancel">Cancel</button>
-      </div>
-    `;
+      <div class="row"><button class="btn btn-primary" id="f-save">${lead.id ? 'Save changes' : 'Add lead'}</button><button class="btn btn-ghost" id="f-cancel">Cancel</button></div>`;
     $('#modal').hidden = false;
 
     $('#f-cancel').addEventListener('click', closeModal);
     $('#f-save').addEventListener('click', async () => {
       const business = $('#f-business').value.trim();
       if (!business) { toast('Business name is required'); return; }
-      const rec = {
-        id: lead.id,
-        createdAt: lead.createdAt,
-        business,
-        niche: $('#f-niche').value,
-        city: $('#f-city').value,
-        country: $('#f-country').value,
-        contactName: $('#f-contact').value,
-        phone: $('#f-phone').value,
-        email: $('#f-email').value,
-        website: $('#f-website').value,
-        linkedin_url: $('#f-linkedin').value,
-        status: $('#f-status').value,
-        notes: $('#f-notes').value,
-        lastChannel: lead.lastChannel,
-      };
-      await DB.put(rec);
-      closeModal();
-      await reload();
-      toast(lead.id ? 'Lead updated' : 'Lead added');
+      await DB.put({
+        id: lead.id, createdAt: lead.createdAt, placeId: lead.placeId,
+        rating: lead.rating, reviews: lead.reviews, lastChannel: lead.lastChannel,
+        business, niche: $('#f-niche').value, city: $('#f-city').value, country: $('#f-country').value,
+        contactName: $('#f-contact').value, phone: $('#f-phone').value, email: $('#f-email').value,
+        website: $('#f-website').value, linkedin_url: $('#f-linkedin').value,
+        offerAmount: $('#f-offer').value, dealValue: $('#f-deal').value,
+        status: $('#f-status').value, notes: $('#f-notes').value,
+      });
+      closeModal(); await reload(); toast(lead.id ? 'Lead updated' : 'Lead added');
     });
   }
 
-  /* ---------- Templates view ---------- */
+  /* ---------- Templates + settings UI ---------- */
   function loadTemplatesUI() {
     const t = TPL.loadTemplates();
-    $('#tpl-whatsapp').value = t.whatsapp;
-    $('#tpl-email-subject').value = t.emailSubject;
-    $('#tpl-email-body').value = t.emailBody;
-    $('#tpl-linkedin').value = t.linkedin;
+    $('#tpl-whatsapp').value = t.whatsapp; $('#tpl-email-subject').value = t.emailSubject;
+    $('#tpl-email-body').value = t.emailBody; $('#tpl-linkedin').value = t.linkedin;
   }
-
-  /* ---------- Settings view ---------- */
   function loadSettingsUI() {
     const s = TPL.loadSettings();
-    $('#set-myname').value = s.myName;
-    $('#set-demolink').value = s.demoLink;
-    $('#set-cc').value = s.countryCode;
+    $('#set-myname').value = s.myName; $('#set-currency').value = s.currency || '€';
+    $('#set-demolink').value = s.demoLink; $('#set-cc').value = s.countryCode;
+    $('#set-minrating').value = s.minRating != null ? s.minRating : 4;
     $('#set-apikey').value = s.apiKey || '';
+    $('#side-name').textContent = s.myName ? s.myName + "'s workspace" : 'Your workspace';
+    $('#side-initial').textContent = (s.myName || 'A').trim().charAt(0).toUpperCase() || 'A';
   }
 
-  /* ---------- Find view (Google Places) ---------- */
-  function refreshFindView() {
-    const hasKey = !!TPL.loadSettings().apiKey;
-    $('#find-nokey').hidden = hasKey;
+  /* ---------- Dedupe ---------- */
+  function makeKey(c) {
+    return c.placeId ? 'p:' + c.placeId : 'n:' + (c.business || '').toLowerCase() + '|' + (c.city || '').toLowerCase();
   }
+  function existingKeySet() {
+    const set = new Set();
+    state.leads.forEach((l) => set.add(makeKey(l)));
+    return set;
+  }
+  function candidateExists(c) { return existingKeySet().has(makeKey(c)); }
 
-  function candidateExists(cand) {
-    return state.leads.some((l) =>
-      (cand.placeId && l.placeId === cand.placeId) ||
-      (l.business && l.business.toLowerCase() === cand.business.toLowerCase() &&
-        (l.city || '').toLowerCase() === (cand.city || '').toLowerCase())
-    );
-  }
+  /* ---------- Find (manual) ---------- */
+  function refreshFindView() { $('#find-nokey').hidden = !!TPL.loadSettings().apiKey; }
 
   function renderCandidates() {
     const container = $('#find-results');
-    const actions = $('#find-actions');
-    if (state.candidates.length === 0) {
-      container.innerHTML = '';
-      actions.hidden = true;
-      return;
-    }
-    actions.hidden = false;
+    $('#find-actions').hidden = state.candidates.length === 0;
     container.innerHTML = state.candidates.map((c, i) => {
       const dup = candidateExists(c);
-      const meta = [c.notes, c._rating ? '★ ' + c._rating : ''].filter(Boolean).join(' · ');
+      const meta = [c.notes, c.rating ? '★ ' + c.rating : ''].filter(Boolean).join(' · ');
       const badges = [];
       if (!c.website) badges.push('<span class="badge badge-nowebsite">No website</span>');
       if (c.phone) badges.push('<span class="badge badge-ch">📞 ' + esc(c.phone) + '</span>');
       if (dup) badges.push('<span class="badge badge-ch">Already added</span>');
-      return `
-        <label class="lead-card" style="cursor:pointer;display:flex;gap:12px;align-items:flex-start;">
-          <input type="checkbox" class="cand-cb" data-i="${i}" ${dup ? 'disabled' : 'checked'} style="width:20px;height:20px;margin-top:3px;flex:0 0 auto;" />
-          <div style="flex:1;min-width:0;">
-            <div class="lead-name">${esc(c.business)}</div>
-            <div class="lead-meta">${esc(meta) || '&nbsp;'}</div>
-            <div class="lead-badges">${badges.join('')}</div>
-          </div>
-        </label>`;
+      return `<label class="lead-card" style="display:flex;gap:12px;align-items:flex-start;">
+        <input type="checkbox" class="cand-cb" data-i="${i}" ${dup ? 'disabled' : 'checked'} style="width:20px;height:20px;margin-top:3px;flex:0 0 auto;" />
+        <div style="flex:1;min-width:0;"><div class="lead-name">${esc(c.business)}</div><div class="lead-meta">${esc(meta) || '&nbsp;'}</div><div class="lead-badges">${badges.join('')}</div></div>
+      </label>`;
     }).join('');
   }
 
@@ -363,210 +317,223 @@
     const keyword = $('#find-keyword').value.trim();
     const location = $('#find-location').value.trim();
     if (!keyword) { toast('Enter a niche/keyword'); return; }
-
-    state.searching = true;
-    const statusEl = $('#find-status');
-    statusEl.textContent = 'Searching Google Places…';
-    $('#find-search').disabled = true;
+    state.searching = true; $('#find-search').disabled = true;
+    const statusEl = $('#find-status'); statusEl.textContent = 'Searching Google Places…';
     try {
       const results = await FINDER.search({ keyword, location, apiKey: settings.apiKey, max: 20 });
-      state.candidates = results;
-      renderCandidates();
+      state.candidates = results; renderCandidates();
       const noSite = results.filter((r) => !r.website).length;
-      statusEl.textContent = results.length
-        ? `Found ${results.length} · ${noSite} without a website`
-        : 'No results — try a broader keyword or different city.';
+      statusEl.textContent = results.length ? `Found ${results.length} · ${noSite} without a website` : 'No results — try a broader keyword or different city.';
     } catch (err) {
-      console.error(err);
-      state.candidates = [];
-      renderCandidates();
-      statusEl.textContent = '';
+      console.error(err); state.candidates = []; renderCandidates(); statusEl.textContent = '';
       toast('Search failed: ' + (err && err.message ? err.message : 'check API key & enabled APIs'));
-    } finally {
-      state.searching = false;
-      $('#find-search').disabled = false;
-    }
+    } finally { state.searching = false; $('#find-search').disabled = false; }
   }
 
   async function addSelectedCandidates() {
-    const checked = $$('.cand-cb:checked').map((cb) => state.candidates[parseInt(cb.dataset.i, 10)]);
-    const toAdd = checked.filter((c) => c && !candidateExists(c));
+    const seen = existingKeySet();
+    const toAdd = [];
+    $$('.cand-cb:checked').forEach((cb) => {
+      const c = state.candidates[parseInt(cb.dataset.i, 10)];
+      if (c && !seen.has(makeKey(c))) { seen.add(makeKey(c)); toAdd.push(c); }
+    });
     if (toAdd.length === 0) { toast('Nothing new selected'); return; }
     const n = await DB.bulkPut(toAdd);
+    await reload(); renderCandidates();
+    toast(`Added ${n} lead${n === 1 ? '' : 's'}`); switchView('dashboard');
+  }
+
+  /* ---------- Auto-scan ---------- */
+  function refreshScanView() { $('#scan-nokey').hidden = !!TPL.loadSettings().apiKey; }
+  function scanScope() {
+    const region = $('#scan-region').value;
+    const nicheSet = $('#scan-nicheset').value;
+    const cities = DATA.getCities(region);
+    const niches = DATA.getNiches(nicheSet);
+    return { cities, niches, combos: cities.length * niches.length };
+  }
+  function updateEstimate() {
+    const { cities, niches, combos } = scanScope();
+    $('#scan-estimate').innerHTML =
+      `This will run about <b>${combos}</b> Google Places searches (${niches.length} niches × ${cities.length} cities). ` +
+      `Each search is a billable API call — a big sweep can take several minutes and use your Google quota. You can Stop anytime.`;
+  }
+  function scanLog(msg) {
+    const log = $('#scan-log');
+    const div = document.createElement('div');
+    div.textContent = msg;
+    log.prepend(div);
+  }
+
+  async function startScan() {
+    if (state.scan.running) return;
+    const settings = TPL.loadSettings();
+    if (!settings.apiKey) { refreshScanView(); toast('Add your Google Maps API key in Settings first'); return; }
+
+    const { cities, niches, combos } = scanScope();
+    const minRating = parseFloat($('#scan-minrating').value) || 0;
+    const noWebsiteOnly = $('#scan-nowebsite').value === '1';
+    if (!confirm(`Start auto-scan? ~${combos} Google Places searches will run against your API key.`)) return;
+
+    state.scan = { running: true, stop: false };
+    $('#scan-start').hidden = true; $('#scan-stop').hidden = false;
+    $('#scan-progress-wrap').hidden = false; $('#scan-log').innerHTML = '';
+    $('#scan-bar').style.width = '0%';
+
+    const seen = existingKeySet();
+    let done = 0, found = 0, added = 0;
+    let batch = [];
+
+    function updateStats() {
+      $('#scan-stats').innerHTML =
+        `Searched <b>${done}/${combos}</b> · Matches <b>${found}</b> · Added <b>${added}</b>`;
+    }
+    updateStats();
+
+    outer:
+    for (const city of cities) {
+      for (const niche of niches) {
+        if (state.scan.stop) break outer;
+        scanLog(`Scanning ${niche} in ${city}…`);
+        try {
+          const results = await FINDER.search({ keyword: niche, location: city, apiKey: settings.apiKey, max: 20 });
+          for (const r of results) {
+            if (noWebsiteOnly && r.website) continue;
+            if (minRating && (r.rating == null || r.rating < minRating)) continue;
+            const key = makeKey(r);
+            if (seen.has(key)) continue;
+            seen.add(key); batch.push(r); found++;
+          }
+        } catch (err) {
+          const m = (err && err.message) || 'search error';
+          scanLog('⚠ ' + m);
+          // Fatal key/config errors: stop to avoid burning quota on repeated failures.
+          if (/API key|Places API|not enabled|denied|Api Key/i.test(m)) {
+            toast('Scan stopped: ' + m);
+            state.scan.stop = true; break outer;
+          }
+        }
+        done++;
+        $('#scan-bar').style.width = Math.round((done / combos) * 100) + '%';
+        updateStats();
+        await sleep(120);
+      }
+      // Flush per city so the dashboard fills up live.
+      if (batch.length) { added += await DB.bulkPut(batch); batch = []; await reload(); updateStats(); }
+    }
+    if (batch.length) { added += await DB.bulkPut(batch); batch = []; }
     await reload();
-    toast(`Added ${n} lead${n === 1 ? '' : 's'} to your dashboard`);
-    // Re-render candidates so added ones show as "Already added".
-    renderCandidates();
-    switchView('leads');
+
+    state.scan.running = false;
+    $('#scan-start').hidden = false; $('#scan-stop').hidden = true;
+    scanLog(`Done. Added ${added} new lead(s) from ${done} searches.`);
+    updateStats();
+    toast(`Auto-scan finished — added ${added} leads`);
   }
 
   /* ---------- Import ---------- */
-  async function doImport(text) {
-    const res = CSV.toLeads(text);
-    if (res.leads.length === 0) {
-      showImportResult('No valid rows found. Make sure the first row is a header and there is a "business" column.', 'err');
-      return;
-    }
-    const n = await DB.bulkPut(res.leads);
-    await reload();
-    let msg = `Imported ${n} lead${n === 1 ? '' : 's'}.`;
-    if (res.skipped) msg += ` Skipped ${res.skipped} row(s) with no business name.`;
-    showImportResult(msg, 'ok');
-    toast(msg);
-  }
-
-  function showImportResult(msg, kind) {
-    const el = $('#import-result');
-    el.textContent = msg;
-    el.className = 'notice ' + (kind || '');
-    el.hidden = false;
-  }
-
   const SAMPLE_CSV = `business,niche,city,country,phone,email,website,linkedin_url,notes
 Bella Hair Studio,Hair Salon,Lisbon,PT,351912000001,,,,"Busy on Instagram, no site"
 Trattoria Nonna,Restaurant,Porto,PT,351912000002,info@trattorianonna.pt,,,"Only a Facebook page"
 BrightSmile Dental,Dental Clinic,Madrid,ES,34600000003,,https://brightsmile.es,,"Has old site"
-Krüger Fitness,Gym,Berlin,DE,4915100000004,kontakt@kruegerfit.de,,https://linkedin.com/company/kruegerfit,"Strict market — email opt-in"
-Le Petit Café,Cafe,Lyon,FR,33600000005,,,,"No online presence"
-GreenThumb Landscaping,Landscaping,Dublin,IE,353830000006,hello@greenthumb.ie,,,"Wants more local leads"`;
+Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
 
-  /* ---------- Event wiring ---------- */
+  async function doImport(text) {
+    const res = CSV.toLeads(text);
+    const el = $('#import-result');
+    if (res.leads.length === 0) {
+      el.textContent = 'No valid rows found. First row must be a header with a "business" column.';
+      el.className = 'notice err'; el.hidden = false; return;
+    }
+    const n = await DB.bulkPut(res.leads); await reload();
+    let msg = `Imported ${n} lead${n === 1 ? '' : 's'}.` + (res.skipped ? ` Skipped ${res.skipped} row(s) with no business name.` : '');
+    el.textContent = msg; el.className = 'notice ok'; el.hidden = false; toast(msg);
+  }
+
+  /* ---------- Wiring ---------- */
   function wire() {
-    // Tabs
-    $$('.tab').forEach((b) => b.addEventListener('click', () => {
-      switchView(b.dataset.view);
-      if (b.dataset.view === 'templates') loadTemplatesUI();
-      if (b.dataset.view === 'settings') loadSettingsUI();
-      if (b.dataset.view === 'find') refreshFindView();
-    }));
+    $$('.nav-item').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+    $('#menu-toggle').addEventListener('click', () => { $('#sidebar').classList.toggle('open'); $('#scrim').classList.toggle('show'); });
+    $('#scrim').addEventListener('click', closeDrawer);
+    $('#btn-add').addEventListener('click', () => openForm());
+    $('#btn-scan').addEventListener('click', () => switchView('scan'));
 
-    // Find (Google Places)
+    $('#modal-close').addEventListener('click', closeModal);
+    $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+    $('#lead-list').addEventListener('click', (e) => {
+      const card = e.target.closest('.lead-card'); if (!card) return;
+      const lead = state.leads.find((l) => l.id === card.dataset.id); if (lead) openDetail(lead);
+    });
+
+    $('#search').addEventListener('input', (e) => { state.search = e.target.value; renderLeads(); });
+    $('#status-chips').addEventListener('click', (e) => {
+      const chip = e.target.closest('.chip'); if (!chip) return;
+      state.filterStatus = chip.dataset.status; renderChips(); renderLeads();
+    });
+    $('#filter-nowebsite').addEventListener('change', (e) => { state.filterNoWebsite = e.target.checked; renderLeads(); });
+
+    // Find
     $('#find-search').addEventListener('click', doSearch);
     $('#find-keyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
     $('#find-location').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
     $('#find-add').addEventListener('click', addSelectedCandidates);
     $('#find-selectall').addEventListener('click', () => {
-      const boxes = $$('.cand-cb:not([disabled])');
-      const allOn = boxes.every((b) => b.checked);
+      const boxes = $$('.cand-cb:not([disabled])'); const allOn = boxes.every((b) => b.checked);
       boxes.forEach((b) => (b.checked = !allOn));
     });
 
-    // Add lead
-    $('#btn-add').addEventListener('click', () => openForm());
-
-    // Modal close
-    $('#modal-close').addEventListener('click', closeModal);
-    $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-
-    // Lead card click
-    $('#lead-list').addEventListener('click', (e) => {
-      const card = e.target.closest('.lead-card');
-      if (!card) return;
-      const lead = state.leads.find((l) => l.id === card.dataset.id);
-      if (lead) openDetail(lead);
-    });
-
-    // Filters
-    $('#search').addEventListener('input', (e) => { state.search = e.target.value; renderLeads(); });
-    $('#status-chips').addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      state.filterStatus = chip.dataset.status;
-      renderChips(); renderLeads();
-    });
-    $('#filter-nowebsite').addEventListener('change', (e) => {
-      state.filterNoWebsite = e.target.checked; renderLeads();
-    });
+    // Scan
+    $('#scan-region').addEventListener('change', updateEstimate);
+    $('#scan-nicheset').addEventListener('change', updateEstimate);
+    $('#scan-start').addEventListener('click', startScan);
+    $('#scan-stop').addEventListener('click', () => { state.scan.stop = true; toast('Stopping after current search…'); });
 
     // Templates
     $('#tpl-save').addEventListener('click', () => {
-      TPL.saveTemplates({
-        whatsapp: $('#tpl-whatsapp').value,
-        emailSubject: $('#tpl-email-subject').value,
-        emailBody: $('#tpl-email-body').value,
-        linkedin: $('#tpl-linkedin').value,
-      });
+      TPL.saveTemplates({ whatsapp: $('#tpl-whatsapp').value, emailSubject: $('#tpl-email-subject').value, emailBody: $('#tpl-email-body').value, linkedin: $('#tpl-linkedin').value });
       toast('Templates saved');
     });
-    $('#tpl-reset').addEventListener('click', () => {
-      TPL.resetTemplates(); loadTemplatesUI(); toast('Templates reset to defaults');
-    });
+    $('#tpl-reset').addEventListener('click', () => { TPL.resetTemplates(); loadTemplatesUI(); toast('Templates reset to defaults'); });
 
     // Settings
     $('#set-save').addEventListener('click', () => {
       TPL.saveSettings({
-        myName: $('#set-myname').value.trim(),
-        demoLink: $('#set-demolink').value.trim(),
-        countryCode: $('#set-cc').value.trim(),
-        apiKey: $('#set-apikey').value.trim(),
+        myName: $('#set-myname').value.trim(), currency: $('#set-currency').value.trim() || '€',
+        demoLink: $('#set-demolink').value.trim(), countryCode: $('#set-cc').value.trim(),
+        minRating: parseFloat($('#set-minrating').value) || 0, apiKey: $('#set-apikey').value.trim(),
       });
-      refreshFindView();
-      toast('Settings saved');
+      refreshFindView(); refreshScanView(); loadSettingsUI(); renderDashboard(); toast('Settings saved');
     });
 
     // Import
     $('#csv-import').addEventListener('click', () => {
       const text = $('#csv-text').value.trim();
-      if (!text) { showImportResult('Paste some CSV text first, or upload a file.', 'err'); return; }
+      if (!text) { const el = $('#import-result'); el.textContent = 'Paste some CSV text first, or upload a file.'; el.className = 'notice err'; el.hidden = false; return; }
       doImport(text);
     });
-    $('#csv-file').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => doImport(String(reader.result));
-      reader.readAsText(file);
-    });
+    $('#csv-file').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); });
     $('#csv-sample').addEventListener('click', () => { $('#csv-text').value = SAMPLE_CSV; toast('Sample loaded — hit Import'); });
 
-    // Backup / restore
+    // Backup
     $('#export-json').addEventListener('click', async () => {
-      const data = { app: 'leadflow', version: 1, exportedAt: new Date().toISOString(), leads: await DB.all() };
-      CSV.download('leadflow-backup-' + new Date().toISOString().slice(0, 10) + '.json',
-        JSON.stringify(data, null, 2), 'application/json');
+      const data = { app: 'leadflow', version: 2, exportedAt: new Date().toISOString(), leads: await DB.all() };
+      CSV.download('leadflow-backup-' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(data, null, 2), 'application/json');
       toast('Backup exported');
     });
     $('#import-json').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const data = JSON.parse(String(reader.result));
-          const leads = Array.isArray(data) ? data : data.leads;
-          if (!Array.isArray(leads)) throw new Error('bad format');
-          const n = await DB.bulkPut(leads);
-          await reload();
-          toast('Restored ' + n + ' leads');
-        } catch (err) { toast('Invalid backup file'); }
-      };
-      reader.readAsText(file);
+      const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+      r.onload = async () => { try { const d = JSON.parse(String(r.result)); const leads = Array.isArray(d) ? d : d.leads; if (!Array.isArray(leads)) throw new Error('bad'); const n = await DB.bulkPut(leads); await reload(); toast('Restored ' + n + ' leads'); } catch (err) { toast('Invalid backup file'); } };
+      r.readAsText(f);
     });
-    $('#wipe').addEventListener('click', async () => {
-      if (confirm('Delete ALL leads permanently? Export a backup first if unsure.')) {
-        await DB.clear(); await reload(); toast('All data deleted');
-      }
-    });
+    $('#wipe').addEventListener('click', async () => { if (confirm('Delete ALL leads permanently? Export a backup first if unsure.')) { await DB.clear(); await reload(); toast('All data deleted'); } });
   }
 
-  /* ---------- Service worker ---------- */
-  function registerSW() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => { /* offline SW optional */ });
-    }
-  }
+  function registerSW() { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }
 
-  /* ---------- Boot ---------- */
   async function init() {
-    wire();
-    registerSW();
-    try {
-      await reload();
-    } catch (e) {
-      toast('Storage error — check browser settings');
-      console.error(e);
-    }
+    wire(); registerSW(); loadSettingsUI();
+    try { await reload(); } catch (e) { toast('Storage error — serve over http(s), not file://'); console.error(e); }
   }
-
   document.addEventListener('DOMContentLoaded', init);
 })();
