@@ -34,14 +34,20 @@
   }
 
   function loadSettings() {
-    const defs = { myName: '', demoLink: '', countryCode: '', apiKey: '', currency: '€', minRating: 4 };
+    const defs = {
+      myName: '', demoLink: '', countryCode: '', apiKey: '', currency: '€', minRating: 4,
+      supabaseUrl: '', supabaseKey: '', autoSync: false,
+    };
     try {
       return Object.assign(defs, JSON.parse(localStorage.getItem(SET_KEY)) || {});
     } catch (e) { return Object.assign({}, defs); }
   }
 
-  function saveSettings(s) {
-    localStorage.setItem(SET_KEY, JSON.stringify(s));
+  // Merge partial updates so saving one section never wipes another.
+  function saveSettings(patch) {
+    const merged = Object.assign(loadSettings(), patch || {});
+    localStorage.setItem(SET_KEY, JSON.stringify(merged));
+    return merged;
   }
 
   // Fill {vars}. Falls back to sensible generic terms so a message never has empty holes.

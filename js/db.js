@@ -109,6 +109,22 @@
       });
     },
 
+    // Write records exactly as given (preserving updatedAt) — used for leads
+    // pulled from the cloud so last-write-wins comparisons stay correct.
+    async bulkPutRaw(leads) {
+      const store = await tx('readwrite');
+      return new Promise((resolve, reject) => {
+        let n = 0;
+        leads.forEach((l) => {
+          if (!l || !l.id) return;
+          const req = store.put(l);
+          req.onsuccess = () => { n++; };
+        });
+        store.transaction.oncomplete = () => resolve(n);
+        store.transaction.onerror = () => reject(store.transaction.error);
+      });
+    },
+
     async remove(id) {
       const store = await tx('readwrite');
       return new Promise((resolve, reject) => {

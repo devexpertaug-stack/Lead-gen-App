@@ -219,6 +219,55 @@
               <button id="wipe" class="btn btn-danger">Delete all data</button>
             </div>
           </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>☁ Cloud sync (Supabase)</h3><span id="sb-status" class="muted small"></span></div>
+            <p class="muted">Optional. Sync your leads across phone + laptop. Your data stays local-first; this just keeps a cloud copy in your own Supabase project. Setup steps are in <b>Help</b>.</p>
+
+            <div class="grid-2">
+              <label class="field"><span>Supabase project URL</span><input id="set-sb-url" class="input" type="text" placeholder="https://xxxx.supabase.co" autocomplete="off" /></label>
+              <label class="field"><span>Supabase anon key</span><input id="set-sb-key" class="input" type="password" placeholder="eyJ… (safe to store; protected by RLS)" autocomplete="off" /></label>
+            </div>
+            <div class="row"><button id="sb-savecfg" class="btn btn-ghost">Save connection</button></div>
+
+            <hr />
+            <div id="sb-authbox">
+              <div class="grid-2">
+                <label class="field"><span>Email</span><input id="sb-email" class="input" type="email" autocomplete="off" placeholder="you@email.com" /></label>
+                <label class="field"><span>Password</span><input id="sb-pass" class="input" type="password" autocomplete="off" placeholder="••••••••" /></label>
+              </div>
+              <div class="row">
+                <button id="sb-signin" class="btn btn-primary">Sign in</button>
+                <button id="sb-signup" class="btn btn-ghost">Create account</button>
+              </div>
+            </div>
+
+            <div id="sb-signedin" hidden>
+              <p class="muted">Signed in as <b id="sb-who"></b></p>
+              <label class="toggle" style="margin-bottom:12px;"><input type="checkbox" id="sb-auto" /><span>Auto-sync after changes</span></label>
+              <div class="row">
+                <button id="sb-sync" class="btn btn-primary">Sync now</button>
+                <button id="sb-signout" class="btn btn-ghost">Sign out</button>
+              </div>
+            </div>
+
+            <details style="margin-top:14px;">
+              <summary class="muted small">Show the one-time database setup SQL</summary>
+              <p class="muted small" style="margin-top:8px;">In Supabase → <b>SQL Editor</b>, run this once to create the table + security rules:</p>
+              <pre class="code-block">create table if not exists public.leads (
+  user_id uuid not null default auth.uid(),
+  id text not null,
+  updated_at bigint not null default 0,
+  payload jsonb not null,
+  primary key (user_id, id)
+);
+alter table public.leads enable row level security;
+create policy "own_select" on public.leads for select using (auth.uid() = user_id);
+create policy "own_insert" on public.leads for insert with check (auth.uid() = user_id);
+create policy "own_update" on public.leads for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "own_delete" on public.leads for delete using (auth.uid() = user_id);</pre>
+            </details>
+          </div>
         </section>
 
         <!-- HELP -->
@@ -239,6 +288,17 @@
               <li>Attach a billing account (Google gives a monthly free tier; watch your usage on big scans).</li>
               <li>Paste it into <b>Settings → Google Maps API key</b>.</li>
             </ol>
+
+            <h3>Cloud sync setup (optional, 3 minutes)</h3>
+            <ol class="help">
+              <li>Go to <b>supabase.com</b> → create a free project (pick any region + a strong DB password).</li>
+              <li>Open <b>Project Settings → API</b>. Copy the <b>Project URL</b> and the <b>anon public</b> key.</li>
+              <li>Open <b>SQL Editor</b> → paste the setup SQL from <b>Settings → Cloud sync</b> (the "Show setup SQL" box) → Run.</li>
+              <li>(Optional) In <b>Authentication → Providers → Email</b>, turn off "Confirm email" so you can sign in instantly without a confirmation link.</li>
+              <li>In LeadFlow <b>Settings → Cloud sync</b>: paste the URL + anon key → <b>Save connection</b> → <b>Create account</b> (or Sign in) → <b>Sync now</b>. Repeat sign-in on your other devices.</li>
+            </ol>
+            <p class="muted small">The anon key is safe to store in the app — your rows are protected by row-level security so only your signed-in account can read them. Note: deleting a lead doesn't yet sync across devices (no tombstones); it may reappear on the next sync.</p>
+
             <h3>Staying legal &amp; effective</h3>
             <ul class="help">
               <li><b>GDPR applies</b> when contacting EU businesses. Keep records, honor opt-outs, delete on request.</li>
@@ -270,6 +330,7 @@
   <script src="js/templates.js"></script>
   <script src="js/launchers.js"></script>
   <script src="js/finder.js"></script>
+  <script src="js/sync.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

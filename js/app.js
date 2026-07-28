@@ -152,7 +152,8 @@
   }
 
   function refresh() { renderDashboard(); renderChips(); renderLeads(); }
-  async function reload() { state.leads = await DB.all(); refresh(); }
+  async function loadLeads() { state.leads = await DB.all(); refresh(); }
+  async function reload() { await loadLeads(); maybeAutoSync(); }
 
   /* ---------- Lead detail modal ---------- */
   function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
@@ -277,6 +278,7 @@
     $('#set-apikey').value = s.apiKey || '';
     $('#side-name').textContent = s.myName ? s.myName + "'s workspace" : 'Your workspace';
     $('#side-initial').textContent = (s.myName || 'A').trim().charAt(0).toUpperCase() || 'A';
+    loadCloudUI();
   }
 
   /* ---------- Dedupe ---------- */
@@ -431,6 +433,44 @@
     toast(`Auto-scan finished — added ${added} leads`);
   }
 
+  /* ---------- Cloud sync (Supabase) ---------- */
+  let _syncTimer = null;
+  function setCloudStatus(s) { const el = $('#sb-status'); if (el) el.textContent = s || ''; }
+
+  async function loadCloudUI() {
+    const s = TPL.loadSettings();
+    $('#set-sb-url').value = s.supabaseUrl || '';
+    $('#set-sb-key').value = s.supabaseKey || '';
+    $('#sb-auto').checked = !!s.autoSync;
+    const authBox = $('#sb-authbox'), inBox = $('#sb-signedin');
+    if (!SYNC.configured(s)) { authBox.hidden = false; inBox.hidden = true; setCloudStatus('Not connected'); return; }
+    setCloudStatus('Checking…');
+    try {
+      const user = await SYNC.currentUser(s);
+      if (user) { authBox.hidden = true; inBox.hidden = false; $('#sb-who').textContent = user.email || 'account'; setCloudStatus('Connected'); }
+      else { authBox.hidden = false; inBox.hidden = true; setCloudStatus('Connected — sign in'); }
+    } catch (e) { authBox.hidden = false; inBox.hidden = true; setCloudStatus('Connection error'); }
+  }
+
+  async function doSync(silent) {
+    const s = TPL.loadSettings();
+    if (!SYNC.configured(s)) { if (!silent) toast('Add Supabase URL + key first'); return; }
+    try {
+      const user = await SYNC.currentUser(s);
+      if (!user) { if (!silent) toast('Sign in to sync'); return; }
+      const res = await SYNC.sync(s, DB);
+      await loadLeads();
+      if (!silent) toast(`Synced · ${res.pulled} in / ${res.pushed} out`);
+    } catch (e) { console.error(e); setCloudStatus('Sync failed'); if (!silent) toast('Sync failed: ' + (e.message || e)); }
+  }
+
+  function maybeAutoSync() {
+    const s = TPL.loadSettings();
+    if (!(s.autoSync && SYNC.configured(s))) return;
+    clearTimeout(_syncTimer);
+    _syncTimer = setTimeout(() => doSync(true), 3000);
+  }
+
   /* ---------- Import ---------- */
   const SAMPLE_CSV = `business,niche,city,country,phone,email,website,linkedin_url,notes
 Bella Hair Studio,Hair Salon,Lisbon,PT,351912000001,,,,"Busy on Instagram, no site"
@@ -527,13 +567,35 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
       r.readAsText(f);
     });
     $('#wipe').addEventListener('click', async () => { if (confirm('Delete ALL leads permanently? Export a backup first if unsure.')) { await DB.clear(); await reload(); toast('All data deleted'); } });
+
+    // Cloud sync
+    SYNC.onStatus(setCloudStatus);
+    $('#sb-savecfg').addEventListener('click', () => {
+      TPL.saveSettings({ supabaseUrl: $('#set-sb-url').value.trim(), supabaseKey: $('#set-sb-key').value.trim() });
+      loadCloudUI(); toast('Connection saved');
+    });
+    $('#sb-auto').addEventListener('change', (e) => { TPL.saveSettings({ autoSync: e.target.checked }); toast(e.target.checked ? 'Auto-sync on' : 'Auto-sync off'); });
+    async function authAction(fn, okMsg) {
+      const s = TPL.loadSettings();
+      if (!SYNC.configured(s)) { toast('Save your Supabase connection first'); return; }
+      const email = $('#sb-email').value.trim(), pass = $('#sb-pass').value;
+      if (!email || !pass) { toast('Enter email + password'); return; }
+      try { await fn(s, email, pass); toast(okMsg); $('#sb-pass').value = ''; await loadCloudUI(); await doSync(false); }
+      catch (e) { toast(okMsg.split(' ')[0] + ' failed: ' + (e.message || e)); }
+    }
+    $('#sb-signin').addEventListener('click', () => authAction(SYNC.signIn, 'Signed in'));
+    $('#sb-signup').addEventListener('click', () => authAction(SYNC.signUp, 'Account created'));
+    $('#sb-signout').addEventListener('click', async () => { try { await SYNC.signOut(TPL.loadSettings()); } catch (e) {} await loadCloudUI(); toast('Signed out'); });
+    $('#sb-sync').addEventListener('click', () => doSync(false));
   }
 
   function registerSW() { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }
 
   async function init() {
     wire(); registerSW(); loadSettingsUI();
-    try { await reload(); } catch (e) { toast('Storage error — serve over http(s), not file://'); console.error(e); }
+    try { await loadLeads(); } catch (e) { toast('Storage error — serve over http(s), not file://'); console.error(e); }
+    // Pull from cloud on startup if connected + signed in.
+    if (SYNC.configured(TPL.loadSettings())) doSync(true);
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
