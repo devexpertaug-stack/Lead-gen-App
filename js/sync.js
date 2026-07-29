@@ -71,6 +71,13 @@
     await c.auth.signOut();
   }
 
+  async function getAccessToken(s) {
+    if (!configured(s)) return null;
+    const c = await getClient(s.supabaseUrl, s.supabaseKey);
+    const { data } = await c.auth.getSession();
+    return data && data.session ? data.session.access_token : null;
+  }
+
   /* Two-way sync with last-write-wins by updatedAt. Returns {pulled, pushed}. */
   async function sync(s, DB) {
     const c = await getClient(s.supabaseUrl, s.supabaseKey);
@@ -121,5 +128,5 @@
     return { pulled: toLocal.length, pushed: toCloud.length };
   }
 
-  global.SYNC = { loadSDK, getClient, configured, currentUser, signIn, signUp, signOut, sync, onStatus };
+  global.SYNC = { loadSDK, getClient, configured, currentUser, signIn, signUp, signOut, getAccessToken, sync, onStatus };
 })(window);

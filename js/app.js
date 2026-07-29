@@ -260,6 +260,7 @@
       if (l.category) badges.push(`<span class="badge badge-ch">${esc(l.category)}</span>`);
       if (l.instagram) badges.push(`<span class="badge badge-ch">📸 @${esc(l.instagram)}</span>`);
       else badges.push('<span class="badge badge-nowebsite">No Instagram</span>');
+      if (l.rating) badges.push(`<span class="badge badge-ch">★ ${esc(l.rating)}</span>`);
       if (l.followers) badges.push(`<span class="badge badge-ch">${esc(l.followers.toLocaleString())} followers</span>`);
       if (l.lastPost) badges.push(`<span class="badge badge-ch">last post ${esc(l.lastPost)}</span>`);
       return `
@@ -271,6 +272,68 @@
           <div class="lead-badges">${badges.join('')}</div>
         </div>`;
     }).join('');
+  }
+
+  function smmScanStatus(msg, kind) {
+    const el = $('#smm-scan-status');
+    if (!msg) { el.hidden = true; return; }
+    el.textContent = msg; el.className = 'notice ' + (kind || ''); el.hidden = false;
+  }
+
+  async function scanInstagram() {
+    const s = TPL.loadSettings();
+    const base = (s.scanApiUrl || '').trim().replace(/\/$/, '');
+    if (!base) { switchView('settings'); toast('Set the SMM Scan API URL in Settings first'); return; }
+
+    // Scan leads that have a website (to find the handle) or a known Instagram.
+    const candidates = state.leads.filter((l) => l.website || l.instagram);
+    if (candidates.length === 0) { smmScanStatus('No leads with a website or Instagram to scan yet. Run Auto-scan or add leads first.', 'err'); return; }
+
+    const btn = $('#smm-scan'); btn.disabled = true;
+    smmScanStatus(`Scanning ${candidates.length} businesses via your Scan API… this can take a minute.`, '');
+    try {
+      const token = await SYNC.getAccessToken(s);
+      const businesses = candidates.map((l) => ({
+        id: l.id, name: l.business, phone: l.phone, website: l.website,
+        city: l.city, instagram: l.instagram || '', rating: l.rating,
+      }));
+      const res = await fetch(base + '/scan', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
+        body: JSON.stringify({ businesses }),
+      });
+      if (!res.ok) {
+        let detail = 'HTTP ' + res.status;
+        try { const j = await res.json(); if (j.detail) detail = j.detail; } catch (e) {}
+        throw new Error(detail);
+      }
+      const data = await res.json();
+      const byId = {};
+      (data.results || []).forEach((r) => { if (r.id) byId[r.id] = r; });
+
+      let updated = 0;
+      for (const l of state.leads) {
+        const r = byId[l.id];
+        if (!r) continue;
+        l.instagram = r.instagram || l.instagram || '';
+        l.followers = r.followers || 0;
+        l.lastPost = r.last_post || '';
+        l.score = r.score || 0;
+        l.category = r.category || '';
+        if (r.rating != null) l.rating = r.rating;
+        await DB.put(l);
+        updated++;
+      }
+      await loadLeads(); renderSMM();
+      smmScanStatus(`Done — scanned ${candidates.length}, updated ${updated} leads. Filter by category below.`, 'ok');
+      toast('Instagram scan complete');
+      maybeAutoSync();
+    } catch (e) {
+      console.error(e);
+      smmScanStatus('Scan failed: ' + (e.message || e) + '. Check the Scan API URL is deployed and you are signed in.', 'err');
+    } finally {
+      btn.disabled = false;
+    }
   }
   async function reload() { await loadLeads(); maybeAutoSync(); }
 
@@ -414,6 +477,7 @@
     $('#set-demolink').value = s.demoLink; $('#set-cc').value = s.countryCode;
     $('#set-minrating').value = s.minRating != null ? s.minRating : 4;
     $('#set-apikey').value = s.apiKey || '';
+    $('#set-scanapi').value = s.scanApiUrl || '';
     $('#side-name').textContent = s.myName ? s.myName + "'s workspace" : 'Your workspace';
     $('#side-initial').textContent = (s.myName || 'A').trim().charAt(0).toUpperCase() || 'A';
     loadCloudUI();
@@ -713,6 +777,7 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
     $('#smm-search').addEventListener('input', (e) => { state.smmSearch = e.target.value; renderSMM(); });
     $('#smm-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (!c) return; state.smmFilter = c.dataset.smm; renderSMM(); });
     $('#smm-list').addEventListener('click', (e) => { const card = e.target.closest('.lead-card'); if (!card) return; const lead = state.leads.find((l) => l.id === card.dataset.id); if (lead) openDetail(lead, 'smm'); });
+    $('#smm-scan').addEventListener('click', scanInstagram);
 
     // Find
     $('#find-search').addEventListener('click', doSearch);
@@ -748,6 +813,7 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
         myName: $('#set-myname').value.trim(), currency: $('#set-currency').value.trim() || '€',
         demoLink: $('#set-demolink').value.trim(), countryCode: $('#set-cc').value.trim(),
         minRating: parseFloat($('#set-minrating').value) || 0, apiKey: $('#set-apikey').value.trim(),
+        scanApiUrl: $('#set-scanapi').value.trim(),
       });
       refreshFindView(); refreshScanView(); loadSettingsUI(); renderDashboard(); toast('Settings saved');
     });

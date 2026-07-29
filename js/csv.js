@@ -45,6 +45,7 @@
     lastPost: ['last post', 'lastpost', 'last_post'],
     score: ['score', 'lead score'],
     category: ['category', 'segment'],
+    rating: ['rating', 'google rating', 'stars', 'review score'],
   };
 
   function resolveHeader(h) {

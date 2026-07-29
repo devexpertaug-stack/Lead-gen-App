@@ -21,12 +21,20 @@ COLUMN_ALIASES = {
     "address": ["address", "formatted_address", "location", "full address"],
     "city": ["city", "town", "locality"],
     "instagram": ["instagram", "instagram_handle", "ig", "insta", "instagram url"],
+    "rating": ["rating", "stars", "google rating", "review score"],
 }
 
 OUTPUT_COLUMNS = [
     "Business Name", "Phone", "Website", "Instagram",
-    "Followers", "Last Post", "Score", "Category",
+    "Followers", "Last Post", "Rating", "Score", "Category",
 ]
+
+
+def _to_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _pick(row: dict, keys: List[str]) -> str:
@@ -52,6 +60,7 @@ def read_businesses(path: str) -> List[Business]:
                 address=_pick(row, COLUMN_ALIASES["address"]),
                 city=_pick(row, COLUMN_ALIASES["city"]),
                 instagram_handle=_pick(row, COLUMN_ALIASES["instagram"]) or None,
+                rating=_to_float(_pick(row, COLUMN_ALIASES["rating"])),
             ))
     return businesses
 
@@ -114,19 +123,23 @@ def enrich(businesses: List[Business], settings, use_cache: bool = True) -> Dict
     return {h: _cache_to_ig(cache[h]) for h in handles if h in cache}
 
 
-def run(input_path: str, output_path: str, settings=SETTINGS,
-        min_score: int = 0, use_cache: bool = True) -> List[ScoredLead]:
-    businesses = read_businesses(input_path)
+def score_all(businesses: List[Business], settings=SETTINGS, use_cache: bool = True) -> List[ScoredLead]:
+    """Enrich + score + segment a list of businesses (reused by CLI and API)."""
     ig_by_handle = enrich(businesses, settings, use_cache=use_cache)
-
     leads: List[ScoredLead] = []
     for b in businesses:
         ig = ig_by_handle.get(b.instagram_handle) if b.instagram_handle else None
         if ig is None:
             ig = InstagramData.missing(b.instagram_handle or "")
         leads.append(score_and_segment(b, ig))
-
     leads.sort(key=lambda l: l.score, reverse=True)
+    return leads
+
+
+def run(input_path: str, output_path: str, settings=SETTINGS,
+        min_score: int = 0, use_cache: bool = True) -> List[ScoredLead]:
+    businesses = read_businesses(input_path)
+    leads = score_all(businesses, settings, use_cache=use_cache)
     kept = [l for l in leads if l.score >= min_score]
     write_output(kept, output_path)
     return kept
@@ -140,10 +153,26 @@ def write_output(leads: List[ScoredLead], path: str) -> None:
             ig = l.ig
             last_post = ig.last_post_date.date().isoformat() if ig.last_post_date else ("Unknown" if ig.exists else "—")
             handle = f"@{ig.handle}" if ig.handle else ""
+            rating = l.business.rating if l.business.rating is not None else ""
             writer.writerow([
                 l.business.name, l.business.phone, l.business.website, handle,
-                ig.followers if ig.exists else "", last_post, l.score, l.category,
+                ig.followers if ig.exists else "", last_post, rating, l.score, l.category,
             ])
+
+
+def lead_to_record(l: ScoredLead) -> dict:
+    """Serialize a scored lead to a plain dict (used by the API response)."""
+    ig = l.ig
+    return {
+        "id": l.business.id,
+        "business": l.business.name,
+        "instagram": ig.handle if ig.exists else "",
+        "followers": ig.followers if ig.exists else 0,
+        "last_post": ig.last_post_date.date().isoformat() if ig.last_post_date else ("Unknown" if ig.exists else ""),
+        "rating": l.business.rating,
+        "score": l.score,
+        "category": l.category,
+    }
 
 
 def summarize(leads: List[ScoredLead]) -> str:

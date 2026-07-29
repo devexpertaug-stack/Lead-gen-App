@@ -1,7 +1,7 @@
-name,phone,website,address,instagram
-Bella Hair Studio,+351912000001,,"Rua Aurea 100, Lisbon",
-Trattoria Nonna,+351912000002,,"Rua das Flores 22, Porto",trattorianonna
-BrightSmile Dental,+34600000003,https://brightsmile.es,"Calle Mayor 5, Madrid",brightsmiledental
-Le Petit Cafe,+33600000005,,"12 Rue Victor Hugo, Lyon",
-GreenThumb Landscaping,+353830000006,https://greenthumb.ie,"5 Oak Road, Dublin",
-Ink & Iron Tattoo,+34600000010,,"Carrer Gran 40, Barcelona",inkandirontattoo
+name,phone,website,address,rating,instagram
+Bella Hair Studio,+351912000001,,"Rua Aurea 100, Lisbon",4.6,
+Trattoria Nonna,+351912000002,,"Rua das Flores 22, Porto",4.8,trattorianonna
+BrightSmile Dental,+34600000003,https://brightsmile.es,"Calle Mayor 5, Madrid",4.7,brightsmiledental
+Le Petit Cafe,+33600000005,,"12 Rue Victor Hugo, Lyon",3.4,
+GreenThumb Landscaping,+353830000006,https://greenthumb.ie,"5 Oak Road, Dublin",4.9,
+Ink & Iron Tattoo,+34600000010,,"Carrer Gran 40, Barcelona",4.5,inkandirontattoo

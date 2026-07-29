@@ -1,5 +1,5 @@
 /* LeadFlow service worker — offline app shell cache */
-const CACHE = 'leadflow-v7';
+const CACHE = 'leadflow-v8';
 const ASSETS = [
   './',
   './index.html',

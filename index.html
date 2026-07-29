@@ -189,9 +189,13 @@
           <div class="panel">
             <div class="panel-head">
               <h3>Social media leads</h3>
-              <input id="smm-search" class="input input-sm" type="search" placeholder="Search…" />
+              <div class="lead-tools">
+                <input id="smm-search" class="input input-sm" type="search" placeholder="Search…" />
+                <button id="smm-scan" class="btn btn-primary btn-sm">⚡ Scan Instagram</button>
+              </div>
             </div>
-            <p class="muted">Run the <b>SMM lead-scorer</b> tool, then <b>Import</b> its CSV. Businesses with an Instagram or a scored category show here, ranked by score. Tap one to send a social-media pitch.</p>
+            <p class="muted"><b>Scan Instagram</b> checks your leads' Instagram (via your Scan API), scores them, and fills the fields below automatically. Or run the <code>smm-lead-scorer</code> tool and <b>Import</b> its CSV. Ranked by score — tap one to send a social-media pitch.</p>
+            <div id="smm-scan-status" class="notice" hidden></div>
             <div class="filters"><div class="chips" id="smm-chips"></div></div>
             <div id="smm-list" class="lead-list"></div>
             <div id="smm-empty" class="empty" hidden>
@@ -259,6 +263,10 @@
             <label class="field"><span>Google Maps API key</span>
               <input id="set-apikey" class="input" type="password" placeholder="AIza…" autocomplete="off" />
               <span class="muted small" style="margin-top:6px;">Stored only on this device. Restrict it by HTTP referrer in Google Cloud. See <b>Help</b>.</span>
+            </label>
+            <label class="field"><span>SMM Scan API URL (for the "Scan Instagram" button)</span>
+              <input id="set-scanapi" class="input" type="text" placeholder="https://leadflow-smm-api.onrender.com" autocomplete="off" />
+              <span class="muted small" style="margin-top:6px;">The backend you deploy from <code>smm-lead-scorer/</code> — it holds the Apify token. See <b>Help</b>.</span>
             </label>
             <div class="row"><button id="set-save" class="btn btn-primary">Save settings</button></div>
 
@@ -331,6 +339,16 @@ create policy "own_delete" on public.leads for delete using (auth.uid() = user_i
               <li>On each device: open the app → <b>sign in / create account</b> with the same email → done. Your pipeline follows you everywhere.</li>
             </ol>
             <p class="muted small">Note: deleting a lead doesn't yet sync across devices (no tombstones); it may reappear on the next sync.</p>
+
+            <h3>One-click Instagram scanning (Scan API)</h3>
+            <p class="muted">The <b>⚡ Scan Instagram</b> button needs a small backend (in <code>smm-lead-scorer/</code>) that safely holds your Apify token. Deploy it once:</p>
+            <ol class="help">
+              <li>On <b>render.com</b> → New → <b>Blueprint</b> → pick this repo (it reads <code>render.yaml</code>).</li>
+              <li>Set the secret env vars in Render: <code>APIFY_TOKEN</code> and <code>SUPABASE_ANON_KEY</code>. (Others are pre-filled.)</li>
+              <li>Copy the service URL (e.g. <code>https://leadflow-smm-api.onrender.com</code>) into <b>Settings → SMM Scan API URL</b>.</li>
+              <li>Open <b>SMM leads → ⚡ Scan Instagram</b>. It checks each lead's Instagram, scores them, and fills the fields — your Apify token never touches the browser.</li>
+            </ol>
+            <p class="muted small">Only signed-in accounts can call it (it verifies your Supabase session), so nobody else can spend your Apify credits. SMM leads = a good Google rating + an Instagram that needs work; Web design leads = no website (a separate bucket).</p>
 
             <h3>Staying legal &amp; effective</h3>
             <ul class="help">
