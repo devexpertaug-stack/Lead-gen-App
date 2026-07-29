@@ -39,6 +39,8 @@ class Business:
     address: str = ""
     city: str = ""
     instagram_handle: Optional[str] = None  # resolved later if missing
+    rating: Optional[float] = None          # Google rating (0-5), used to gate SMM
+    id: str = ""                            # optional external id (e.g. LeadFlow lead id)
 
     @property
     def has_website(self) -> bool:

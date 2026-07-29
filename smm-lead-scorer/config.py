@@ -27,6 +27,10 @@ class Thresholds:
     HIGH_FOLLOWERS: int = 1000
     # How many recent posts to analyse for cadence / last-post date.
     RECENT_POSTS: int = 12
+    # An SMM lead must be an established business — i.e. a good Google rating.
+    MIN_SMM_RATING: float = 4.0
+    # If True, a business with unknown/low rating is NOT an SMM lead.
+    SMM_REQUIRE_RATING: bool = True
 
 
 @dataclass(frozen=True)

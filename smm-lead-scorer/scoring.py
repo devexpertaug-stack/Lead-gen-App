@@ -12,6 +12,12 @@ Rubric intent (higher score = better prospect / more need for our services):
   - <500 followers + posting regularly ....... 7
   - >1000 followers + posting 2+/week ........ 3   (low priority, they're sorted)
   - otherwise ................................ 5
+
+Segmentation is separate from the score (see segment()):
+  - Web design = no website (a distinct bucket).
+  - SMM        = good Google rating AND Instagram needs work (missing/inactive/
+                 weak). Website presence is NOT required.
+  - Both       = qualifies for both.
 """
 from __future__ import annotations
 
@@ -78,23 +84,44 @@ def score_lead(business: Business, ig: InstagramData) -> Tuple[int, List[str]]:
     return 5, reasons
 
 
+def ig_needs_work(ig: InstagramData) -> bool:
+    """True when the Instagram presence is a good SMM opportunity: missing,
+    inactive, or weak (small audience AND not posting regularly)."""
+    if not ig.exists:
+        return True
+    if is_inactive(ig):
+        return True
+    if ig.followers < T.LOW_FOLLOWERS and ig.avg_posts_per_week < T.REGULAR_PER_WEEK:
+        return True
+    return False
+
+
+def has_good_rating(business: Business) -> bool:
+    """SMM leads must be established businesses (good Google rating)."""
+    if business.rating is None:
+        return not T.SMM_REQUIRE_RATING  # unknown rating -> only if we don't require it
+    return business.rating >= T.MIN_SMM_RATING
+
+
 def segment(business: Business, ig: InstagramData, score: int) -> Tuple[str, List[str]]:
-    """Return (primary_category, all_matching_categories)."""
-    has_site = business.has_website
-    inactive = is_inactive(ig)
-    cats: List[str] = []
+    """Return (primary_category, all_matching_categories).
 
-    if (not has_site) and inactive and 8 <= score <= 10:
-        cats.append("Both services")
-    if 7 <= score <= 10 and not has_site:
-        cats.append("Web design")
-    if 6 <= score <= 9 and ig.exists and inactive:
-        cats.append("Social media management")
+    Rules (independent of each other):
+      - Web design  = the business has NO website. (distinct bucket)
+      - SMM         = good Google rating AND the Instagram needs work.
+                      Website presence is NOT required.
+      - Both        = qualifies for BOTH of the above.
+    """
+    is_web = not business.has_website
+    is_smm = has_good_rating(business) and ig_needs_work(ig)
 
-    # Precedence: Both > Web design > SMM > Low priority.
-    order = ["Both services", "Web design", "Social media management"]
-    primary = next((c for c in order if c in cats), "Low priority")
-    return primary, cats
+    if is_web and is_smm:
+        return "Both services", ["Both services"]
+    if is_web:
+        return "Web design", ["Web design"]
+    if is_smm:
+        return "Social media management", ["Social media management"]
+    return "Low priority", []
 
 
 def score_and_segment(business: Business, ig: InstagramData) -> ScoredLead:

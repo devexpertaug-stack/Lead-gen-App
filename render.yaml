@@ -1,0 +1,26 @@
+# Render.com blueprint for the LeadFlow SMM Scan API.
+# Deploy: push to GitHub -> Render "New +" -> Blueprint -> pick this repo.
+# Then set the secret env vars (APIFY_TOKEN, SUPABASE_ANON_KEY) in the dashboard.
+services:
+  - type: web
+    name: leadflow-smm-api
+    runtime: python
+    rootDir: smm-lead-scorer
+    plan: free
+    buildCommand: pip install -r requirements-api.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: IG_PROVIDER
+        value: apify
+      - key: APIFY_TOKEN
+        sync: false          # set in the Render dashboard (secret)
+      - key: SUPABASE_URL
+        value: https://qnzfumcorbyubrurflkb.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false          # paste your anon key in the dashboard
+      - key: SCAN_REQUIRE_AUTH
+        value: "true"
+      - key: ALLOWED_ORIGINS
+        value: https://devexpertaug-stack.github.io
+      - key: MAX_BUSINESSES
+        value: "300"
