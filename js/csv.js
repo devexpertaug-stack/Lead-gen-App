@@ -30,7 +30,7 @@
   // Map known column aliases to lead fields.
   const ALIASES = {
     business: ['business', 'name', 'business name', 'company', 'title'],
-    niche: ['niche', 'category', 'type', 'industry'],
+    niche: ['niche', 'type', 'industry'],
     city: ['city', 'town', 'locality'],
     country: ['country', 'country code'],
     phone: ['phone', 'phone number', 'mobile', 'whatsapp', 'tel', 'telephone'],
@@ -38,7 +38,13 @@
     website: ['website', 'site', 'url', 'web'],
     linkedin_url: ['linkedin_url', 'linkedin', 'linkedin url'],
     contactName: ['contactname', 'contact', 'contact name', 'owner', 'person'],
-    notes: ['notes', 'note', 'comment', 'comments'],
+    notes: ['notes', 'note', 'comment', 'comments', 'address'],
+    // SMM lead-scorer output columns
+    instagram: ['instagram', 'instagram_handle', 'ig', 'insta', 'instagram url'],
+    followers: ['followers', 'follower count', 'followers count'],
+    lastPost: ['last post', 'lastpost', 'last_post'],
+    score: ['score', 'lead score'],
+    category: ['category', 'segment'],
   };
 
   function resolveHeader(h) {

@@ -15,6 +15,15 @@
       "Hi {business} team,\n\nI'm {my_name}, a web developer working with {niche} in {city}. I tried to look up your services online and couldn't find a website — do you have one, or is that still on the to-do list?\n\nI ask because I help businesses like yours get online (and take bookings/enquiries directly). If it'd be useful, I'm happy to put together a free demo of what a site could look like for you — no cost, no obligation.\n\nIf you'd prefer I don't follow up, just reply \"no thanks\" and I won't contact you again.\n\nBest,\n{my_name}",
     linkedin:
       "Hi {name}, I'm {my_name} — I design websites for {niche} in {city}. I came across {business} and couldn't find a website for it. Is getting online something you've been meaning to sort out? Happy to share a free demo if it'd help — no obligation.",
+
+    // Social-media-management hooks (used from the SMM tab). Honest, question-led.
+    smmWhatsapp:
+      "Hi {business} 👋 I'm {my_name} — I manage Instagram for {niche} in {city}. I had a look at your page and noticed the posting's gone a bit quiet lately. Keeping socials consistent is a grind when you're busy running the place — is that something you'd want off your plate? Happy to send a couple of post ideas so you can see what I'd do.",
+    smmEmailSubject: "Your Instagram — a quick idea for {business}",
+    smmEmailBody:
+      "Hi {business} team,\n\nI'm {my_name}, I manage social media for {niche} in {city}. I had a look at your Instagram and noticed the posting has slowed down recently — completely normal when you're busy running the business.\n\nThat's the part I take off people's plates: consistent posts, replies and steady growth, done for you. If it'd help, I can put together a short sample plan (a few post ideas tailored to you) so you can see what it'd look like — no cost or obligation.\n\nIf you'd rather I didn't follow up, just reply \"no thanks\".\n\nBest,\n{my_name}",
+    smmLinkedin:
+      "Hi {name}, I'm {my_name} — I manage Instagram for {niche} in {city}. I noticed {business}'s page has gone quiet lately. Is keeping it active something you'd want handled for you? Happy to share a few post ideas — no obligation.",
   };
 
   function loadTemplates() {
@@ -65,6 +74,9 @@
       city: lead.city || 'your area',
       demo_link: buildDemoLink(lead, s),
       my_name: s.myName || 'me',
+      instagram: lead.instagram || '',
+      followers: (lead.followers != null && lead.followers !== '') ? lead.followers : '',
+      last_post: lead.lastPost || '',
     };
     return String(template || '').replace(/\{(\w+)\}/g, (m, key) =>
       Object.prototype.hasOwnProperty.call(map, key) ? map[key] : m

@@ -17,6 +17,8 @@
     selectMode: false,
     selected: new Set(),
     ctxAt: 0,
+    smmFilter: 'All',
+    smmSearch: '',
   };
 
   const STATUS_CLASS = {
@@ -28,7 +30,7 @@
     'Demo Sent': '#f59e0b', 'Won': '#22c55e', 'Lost': '#ef4444',
   };
   const PAGE_TITLES = {
-    dashboard: 'Dashboard', find: 'Find leads', scan: 'Auto-scan',
+    dashboard: 'Dashboard', find: 'Find leads', scan: 'Auto-scan', smm: 'SMM leads',
     templates: 'Messages', import: 'Import', settings: 'Settings', help: 'Help',
   };
 
@@ -61,6 +63,7 @@
     if (name === 'templates') loadTemplatesUI();
     if (name === 'settings') loadSettingsUI();
     if (name === 'find') refreshFindView();
+    if (name === 'smm') renderSMM();
     if (name === 'scan') { refreshScanView(); updateEstimate(); }
   }
 
@@ -207,31 +210,107 @@
     setTimeout(() => document.addEventListener('click', outsideClose, true), 0);
   }
 
-  function refresh() { renderDashboard(); renderChips(); renderLeads(); }
+  function refresh() { renderDashboard(); renderChips(); renderLeads(); if ($('#view-smm').classList.contains('active')) renderSMM(); }
   async function loadLeads() { state.leads = await DB.all(); refresh(); }
+
+  /* ---------- SMM leads view ---------- */
+  const SMM_CATEGORIES = ['Social media management', 'Both services', 'Web design'];
+
+  function smmLeads() {
+    // Leads that came through the SMM scorer (have a category or an Instagram handle).
+    return state.leads.filter((l) => l.category || l.instagram || l.followers || l.lastPost);
+  }
+
+  function renderSMM() {
+    const all = smmLeads();
+
+    // KPIs
+    const smmCount = all.filter((l) => ['Social media management', 'Both services'].includes(l.category)).length;
+    const inactive = all.filter((l) => l.instagram && l.category && l.category !== 'Web design').length;
+    const reach = all.reduce((s, l) => s + (l.followers || 0), 0);
+    const avgScore = all.length ? (all.reduce((s, l) => s + (l.score || 0), 0) / all.length).toFixed(1) : '0';
+    $('#smm-kpis').innerHTML = [
+      { l: 'SMM leads', n: all.length, ic: '📸', cls: 'ic-purple' },
+      { l: 'Inactive IG', n: inactive, ic: '💤', cls: 'ic-amber' },
+      { l: 'Total reach', n: reach.toLocaleString(), ic: '👥', cls: 'ic-blue' },
+      { l: 'Avg score', n: avgScore, ic: '🎯', cls: 'ic-cyan' },
+    ].map((k) => `<div class="kpi"><div class="kpi-top"><div class="kpi-ic ${k.cls}">${k.ic}</div></div><div class="kpi-n">${k.n}</div><div class="kpi-l">${k.l}</div></div>`).join('');
+
+    // Chips
+    const opts = ['All'].concat(SMM_CATEGORIES);
+    $('#smm-chips').innerHTML = opts.map((c) =>
+      `<button class="chip ${state.smmFilter === c ? 'active' : ''}" data-smm="${esc(c)}">${esc(c)}</button>`).join('');
+
+    // List
+    const q = state.smmSearch.trim().toLowerCase();
+    let list = all.filter((l) => {
+      if (state.smmFilter !== 'All' && l.category !== state.smmFilter) return false;
+      if (q && !(l.business + ' ' + (l.instagram || '') + ' ' + (l.city || '')).toLowerCase().includes(q)) return false;
+      return true;
+    });
+    list.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    $('#smm-empty').hidden = all.length !== 0;
+    const container = $('#smm-list');
+    if (all.length === 0) { container.innerHTML = ''; return; }
+    if (list.length === 0) { container.innerHTML = '<div class="empty"><p class="muted">No leads match this filter.</p></div>'; return; }
+
+    container.innerHTML = list.map((l) => {
+      const badges = [];
+      if (l.category) badges.push(`<span class="badge badge-ch">${esc(l.category)}</span>`);
+      if (l.instagram) badges.push(`<span class="badge badge-ch">📸 @${esc(l.instagram)}</span>`);
+      else badges.push('<span class="badge badge-nowebsite">No Instagram</span>');
+      if (l.followers) badges.push(`<span class="badge badge-ch">${esc(l.followers.toLocaleString())} followers</span>`);
+      if (l.lastPost) badges.push(`<span class="badge badge-ch">last post ${esc(l.lastPost)}</span>`);
+      return `
+        <div class="lead-card" data-id="${l.id}">
+          <div class="lead-top">
+            <div><div class="lead-name">${esc(l.business)}</div><div class="lead-meta">${esc([l.niche, l.city].filter(Boolean).join(' · ')) || '&nbsp;'}</div></div>
+            <span class="status-pill ${l.score >= 8 ? 'st-Won' : l.score >= 6 ? 'st-DemoSent' : 'st-New'}">${l.score ? 'Score ' + esc(l.score) : esc(l.status)}</span>
+          </div>
+          <div class="lead-badges">${badges.join('')}</div>
+        </div>`;
+    }).join('');
+  }
   async function reload() { await loadLeads(); maybeAutoSync(); }
 
   /* ---------- Lead detail modal ---------- */
   function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
 
-  function openDetail(lead) {
+  function openDetail(lead, mode) {
+    mode = mode === 'smm' ? 'smm' : 'web';
     const settings = TPL.loadSettings();
     const tpl = TPL.loadTemplates();
-    const waMsg = TPL.fill(tpl.whatsapp, lead, settings);
-    const emailSubject = TPL.fill(tpl.emailSubject, lead, settings);
-    const emailBody = TPL.fill(tpl.emailBody, lead, settings);
-    const liMsg = TPL.fill(tpl.linkedin, lead, settings);
+    const pick = (web, smm) => (mode === 'smm' ? smm : web);
+    const waMsg = TPL.fill(pick(tpl.whatsapp, tpl.smmWhatsapp), lead, settings);
+    const emailSubject = TPL.fill(pick(tpl.emailSubject, tpl.smmEmailSubject), lead, settings);
+    const emailBody = TPL.fill(pick(tpl.emailBody, tpl.smmEmailBody), lead, settings);
+    const liMsg = TPL.fill(pick(tpl.linkedin, tpl.smmLinkedin), lead, settings);
 
     const phoneDigits = LAUNCH.normalizePhone(lead.phone, settings.countryCode);
     const hasWa = !!phoneDigits, hasEmail = !!lead.email, hasLi = !!lead.linkedin_url;
     const statusOptions = DB.VALID_STATUS.map((st) => `<option value="${st}" ${st === lead.status ? 'selected' : ''}>${st}</option>`).join('');
 
+    const hasIg = lead.instagram || lead.followers || lead.lastPost || lead.category || lead.score;
+    const igLine = hasIg ? `<div class="lead-meta" style="margin-bottom:10px;">
+        ${lead.instagram ? `📸 <a href="https://instagram.com/${esc(lead.instagram)}" target="_blank" rel="noopener" class="muted">@${esc(lead.instagram)}</a>` : '📸 no Instagram'}
+        ${lead.followers ? ` · ${esc(lead.followers)} followers` : ''}
+        ${lead.lastPost ? ` · last post ${esc(lead.lastPost)}` : ''}
+        ${lead.category ? ` · <b>${esc(lead.category)}</b>` : ''}
+        ${lead.score ? ` · score ${esc(lead.score)}/10` : ''}
+      </div>` : '';
+
     $('#modal-title').textContent = lead.business || 'Lead';
     $('#modal-body').innerHTML = `
-      <div class="lead-meta" style="margin-bottom:12px;">
+      <div class="lead-meta" style="margin-bottom:8px;">
         ${esc([lead.niche, lead.city, lead.country].filter(Boolean).join(' · ') || 'No details')}
         ${lead.rating ? ' · ★ ' + esc(lead.rating) + (lead.reviews ? ' (' + esc(lead.reviews) + ')' : '') : ''}
         ${lead.website ? `· <a href="${esc(lead.website)}" target="_blank" rel="noopener" class="muted">website</a>` : '· <b class="badge badge-nowebsite">No website</b>'}
+      </div>
+      ${igLine}
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button class="btn btn-sm ${mode === 'web' ? 'btn-primary' : 'btn-ghost'}" data-mode="web">Web pitch</button>
+        <button class="btn btn-sm ${mode === 'smm' ? 'btn-primary' : 'btn-ghost'}" data-mode="smm">SMM pitch</button>
       </div>
 
       <div class="launchers">
@@ -260,6 +339,7 @@
         <button class="btn btn-danger" data-act="delete">Delete</button>
       </div>`;
     $('#modal').hidden = false;
+    $$('#modal-body [data-mode]').forEach((b) => b.addEventListener('click', () => openDetail(lead, b.dataset.mode)));
 
     async function persist(msg) { await DB.put(lead); await reload(); if (msg) toast(msg); }
     async function markChannel(ch) { lead.lastChannel = ch; if (lead.status === 'New') { lead.status = 'Contacted'; $('#d-status').value = 'Contacted'; } await persist(); }
@@ -325,6 +405,8 @@
     const t = TPL.loadTemplates();
     $('#tpl-whatsapp').value = t.whatsapp; $('#tpl-email-subject').value = t.emailSubject;
     $('#tpl-email-body').value = t.emailBody; $('#tpl-linkedin').value = t.linkedin;
+    $('#tpl-smm-whatsapp').value = t.smmWhatsapp; $('#tpl-smm-email-subject').value = t.smmEmailSubject;
+    $('#tpl-smm-email-body').value = t.smmEmailBody; $('#tpl-smm-linkedin').value = t.smmLinkedin;
   }
   function loadSettingsUI() {
     const s = TPL.loadSettings();
@@ -627,6 +709,11 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
     });
     $('#filter-nowebsite').addEventListener('change', (e) => { state.filterNoWebsite = e.target.checked; renderLeads(); });
 
+    // SMM leads view
+    $('#smm-search').addEventListener('input', (e) => { state.smmSearch = e.target.value; renderSMM(); });
+    $('#smm-chips').addEventListener('click', (e) => { const c = e.target.closest('.chip'); if (!c) return; state.smmFilter = c.dataset.smm; renderSMM(); });
+    $('#smm-list').addEventListener('click', (e) => { const card = e.target.closest('.lead-card'); if (!card) return; const lead = state.leads.find((l) => l.id === card.dataset.id); if (lead) openDetail(lead, 'smm'); });
+
     // Find
     $('#find-search').addEventListener('click', doSearch);
     $('#find-keyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
@@ -645,7 +732,12 @@ Le Petit Cafe,Cafe,Lyon,FR,33600000005,,,,"No online presence"`;
 
     // Templates
     $('#tpl-save').addEventListener('click', () => {
-      TPL.saveTemplates({ whatsapp: $('#tpl-whatsapp').value, emailSubject: $('#tpl-email-subject').value, emailBody: $('#tpl-email-body').value, linkedin: $('#tpl-linkedin').value });
+      TPL.saveTemplates({
+        whatsapp: $('#tpl-whatsapp').value, emailSubject: $('#tpl-email-subject').value,
+        emailBody: $('#tpl-email-body').value, linkedin: $('#tpl-linkedin').value,
+        smmWhatsapp: $('#tpl-smm-whatsapp').value, smmEmailSubject: $('#tpl-smm-email-subject').value,
+        smmEmailBody: $('#tpl-smm-email-body').value, smmLinkedin: $('#tpl-smm-linkedin').value,
+      });
       toast('Templates saved');
     });
     $('#tpl-reset').addEventListener('click', () => { TPL.resetTemplates(); loadTemplatesUI(); toast('Templates reset to defaults'); });

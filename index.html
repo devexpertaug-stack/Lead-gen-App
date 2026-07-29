@@ -33,6 +33,7 @@
         <button class="nav-item active" data-view="dashboard"><span class="ni">▨</span> Dashboard</button>
         <button class="nav-item" data-view="find"><span class="ni">🔍</span> Find leads</button>
         <button class="nav-item" data-view="scan"><span class="ni">⚡</span> Auto-scan</button>
+        <button class="nav-item" data-view="smm"><span class="ni">📸</span> SMM leads</button>
         <button class="nav-item" data-view="templates"><span class="ni">✎</span> Messages</button>
         <button class="nav-item" data-view="import"><span class="ni">⬆</span> Import</button>
         <button class="nav-item" data-view="settings"><span class="ni">⚙</span> Settings</button>
@@ -182,6 +183,24 @@
           </div>
         </section>
 
+        <!-- SMM LEADS -->
+        <section id="view-smm" class="view">
+          <div class="kpis" id="smm-kpis"></div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Social media leads</h3>
+              <input id="smm-search" class="input input-sm" type="search" placeholder="Search…" />
+            </div>
+            <p class="muted">Run the <b>SMM lead-scorer</b> tool, then <b>Import</b> its CSV. Businesses with an Instagram or a scored category show here, ranked by score. Tap one to send a social-media pitch.</p>
+            <div class="filters"><div class="chips" id="smm-chips"></div></div>
+            <div id="smm-list" class="lead-list"></div>
+            <div id="smm-empty" class="empty" hidden>
+              <p>No social media leads yet.</p>
+              <p class="muted">Run the <code>smm-lead-scorer</code> tool and Import its CSV (it fills Instagram, followers, last post, score &amp; category).</p>
+            </div>
+          </div>
+        </section>
+
         <!-- MESSAGES -->
         <section id="view-templates" class="view">
           <div class="panel">
@@ -191,11 +210,19 @@
             <label class="field"><span>Email subject</span><input id="tpl-email-subject" class="input" type="text" /></label>
             <label class="field"><span>Email body</span><textarea id="tpl-email-body" rows="8"></textarea></label>
             <label class="field"><span>LinkedIn message</span><textarea id="tpl-linkedin" rows="4"></textarea></label>
+
+            <h3 style="margin-top:22px;">Social media management pitch</h3>
+            <p class="muted small">Used from the <b>SMM leads</b> tab. Extra variables: <code>{instagram}</code> <code>{followers}</code> <code>{last_post}</code></p>
+            <label class="field"><span>SMM · WhatsApp message</span><textarea id="tpl-smm-whatsapp" rows="4"></textarea></label>
+            <label class="field"><span>SMM · Email subject</span><input id="tpl-smm-email-subject" class="input" type="text" /></label>
+            <label class="field"><span>SMM · Email body</span><textarea id="tpl-smm-email-body" rows="7"></textarea></label>
+            <label class="field"><span>SMM · LinkedIn message</span><textarea id="tpl-smm-linkedin" rows="4"></textarea></label>
+
             <div class="row">
               <button id="tpl-save" class="btn btn-primary">Save templates</button>
               <button id="tpl-reset" class="btn btn-ghost">Reset to defaults</button>
             </div>
-            <p class="muted small">These defaults are <b>honest question-hooks</b>: they open with a genuine question about their website (not a customer act, not a hard pitch) so people reply. Send your free demo once they respond.</p>
+            <p class="muted small">All defaults are <b>honest question-hooks</b> — a genuine question (not a customer act, not a hard pitch) so people reply. Send your demo / sample plan once they do.</p>
           </div>
         </section>
 
